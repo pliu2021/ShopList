@@ -1,0 +1,5 @@
+"Add items to ${applicationName}" = "Ajouter des articles dans ${applicationName}";
+"Read my list in ${applicationName}" = "Lire ma liste dans ${applicationName}";
+"Update inventory in ${applicationName}" = "Mettre à jour le stock dans ${applicationName}";
+"What should I restock in ${applicationName}" = "Que faut-il racheter dans ${applicationName}";
+"Open my list in ${applicationName}" = "Ouvrir ma liste dans ${applicationName}";

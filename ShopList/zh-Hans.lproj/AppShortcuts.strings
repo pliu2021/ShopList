@@ -1,0 +1,5 @@
+"Add items to ${applicationName}" = "用${applicationName}添加商品";
+"Read my list in ${applicationName}" = "用${applicationName}朗读购物清单";
+"Update inventory in ${applicationName}" = "用${applicationName}反馈库存";
+"What should I restock in ${applicationName}" = "用${applicationName}查看补货建议";
+"Open my list in ${applicationName}" = "用${applicationName}打开购物清单";

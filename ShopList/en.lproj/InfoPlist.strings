@@ -1,0 +1,2 @@
+"NSMicrophoneUsageDescription" = "Dictate shopping requests without storing audio.";
+"NSSpeechRecognitionUsageDescription" = "Transcribe shopping requests on this device.";

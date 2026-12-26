@@ -1,0 +1,2 @@
+"NSMicrophoneUsageDescription" = "按下麦克风后录入购物需求，不保存录音。";
+"NSSpeechRecognitionUsageDescription" = "在本机将购物语音转换为可编辑文字。";
