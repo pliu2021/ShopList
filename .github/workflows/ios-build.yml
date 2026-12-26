@@ -1,0 +1,65 @@
+name: iOS Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-build-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Xcode 27 · tests and unsigned builds
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks
+          swift --version
+
+      - name: Run Swift Package tests
+        run: swift test
+
+      - name: Build unsigned iPhone app
+        run: |
+          xcodebuild -project ShopList.xcodeproj -target ShopList -configuration Debug \
+            -sdk iphoneos \
+            SYMROOT="$PWD/.build/ci/products" OBJROOT="$PWD/.build/ci/device" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+
+      - name: Build Apple Silicon iOS Simulator app
+        run: |
+          xcodebuild -project ShopList.xcodeproj -target ShopList -configuration Debug \
+            -sdk iphonesimulator ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            SYMROOT="$PWD/.build/ci/products" OBJROOT="$PWD/.build/ci/simulator" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+
+      - name: Package build artifacts
+        run: |
+          mkdir -p .build/ci/artifacts
+          ditto -c -k --sequesterRsrc --keepParent \
+            .build/ci/products/Debug-iphoneos/ShopList.app \
+            .build/ci/artifacts/ShopList-iphoneos-unsigned.zip
+          ditto -c -k --sequesterRsrc --keepParent \
+            .build/ci/products/Debug-iphonesimulator/ShopList.app \
+            .build/ci/artifacts/ShopList-iphonesimulator-arm64.zip
+
+      - name: Upload builds
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShopList-Xcode27-builds
+          path: .build/ci/artifacts/*.zip
+          if-no-files-found: error
+          retention-days: 7
