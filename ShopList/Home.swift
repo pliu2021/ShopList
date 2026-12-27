@@ -22,17 +22,23 @@ func L(_ key: String) -> String { NSLocalizedString(key, comment: "") }
       db = storage
     } catch { failed = true }
   }
+  @discardableResult func transact(remember: Bool = true, _ change: (inout Book) throws -> Void) throws
+    -> Bool
+  {
+    guard let db else { throw ListError.stale }
+    var next = book
+    try change(&next)
+    guard next != book else { return true }
+    try db.commit(next, replacing: book)
+    undo = remember ? book : nil
+    book = next
+    return true
+  }
   @discardableResult func update(remember: Bool = true, _ change: (inout Book) throws -> Void)
     -> Bool
   {
     do {
-      guard let db else { throw ListError.stale }
-      var next = book
-      try change(&next)
-      try db.commit(next, replacing: book)
-      undo = remember ? book : nil
-      book = next
-      return true
+      return try transact(remember: remember, change)
     } catch {
       failed = true
       return false
@@ -65,7 +71,7 @@ func L(_ key: String) -> String { NSLocalizedString(key, comment: "") }
 }
 enum Panel: Identifiable {
   case edit(Item)
-  case history, share, backup, categories, assistant
+  case history, share, backup, categories, assistant, receipts, orders
   var id: String { String(describing: self) }
 }
 struct Home: View {
@@ -112,6 +118,21 @@ struct Home: View {
           ForEach(basket) { row($0) }
         }
       }
+      let transitLines = model.book.orderList.flatMap(\.inTransitLines)
+      if !transitLines.isEmpty {
+        Section(L("inTransit")) {
+          Button { panel = .orders } label: {
+            VStack(alignment: .leading, spacing: 4) {
+              Text(L("order.openOrders") + " · \(transitLines.count)")
+                .font(.subheadline).foregroundStyle(.primary)
+              ForEach(transitLines.prefix(3), id: \.line.id) { p in
+                Text("\(p.line.name) · \(L("order.inTransitShort")) \(p.inTransit.description) \(p.line.unit)")
+                  .font(.caption).foregroundStyle(.secondary)
+              }
+            }.frame(maxWidth: .infinity, alignment: .leading)
+          }
+        }
+      }
     }
     .overlay {
       if rows.isEmpty && completed == nil {
@@ -146,6 +167,8 @@ struct Home: View {
         if model.undo != nil { Divider() }
         Button(L("share"), systemImage: "square.and.arrow.up") { panel = .share }.disabled(
           rows.isEmpty)
+        Button(L("receipts"), systemImage: "doc.viewfinder") { panel = .receipts }
+        Button(L("orders"), systemImage: "shippingbox") { panel = .orders }
         Button(L("history"), systemImage: "clock") { panel = .history }
         Button(L("categories"), systemImage: "list.bullet") { panel = .categories }
         Button(L("entry"), systemImage: "sparkles") { panel = .assistant }
@@ -165,6 +188,11 @@ struct Home: View {
                 reduce ? AnyTransition.opacity : .move(edge: .bottom).combined(with: .opacity))
           }
           HStack(spacing: 12) {
+            Button {
+              panel = .receipts
+            } label: {
+              Image(systemName: "doc.viewfinder").font(.title3).frame(width: 34, height: 34)
+            }.buttonStyle(.glass).buttonBorderShape(.circle).accessibilityLabel(L("receipts"))
             Button {
               inputMode = .voice
             } label: {
@@ -217,6 +245,8 @@ struct Home: View {
               switch p {
               case .edit(let item): Editor(model: model, item: item)
               case .history: History(model: model)
+              case .receipts: ReceiptCenterView(model: model)
+              case .orders: OrdersView(model: model)
               case .share: Sharing(rows: rows)
               case .assistant: ProviderSettings()
               case .backup: Backup(model: model)

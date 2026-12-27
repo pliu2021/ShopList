@@ -26,8 +26,13 @@
 - **先预览、后写入，安全可控**：模型通过工具提交批量变更（新增、改量、勾选/取消勾选、移除、报告用完/充足），**必须经你在预览界面确认后才写入数据库**。预览后若清单已被修改，会拒绝过期的提交。历史、付款、清空、导出等敏感操作完全不向模型开放。
 - **Siri 与快捷指令**：内置 5 个 App Intents（添加商品、朗读清单、库存反馈、查看补货建议、打开应用）与三语触发短语。接入在线模型后，Siri 也能调用同样的云端理解能力。写入类指令需要系统认证并确认预览。
 - **购物与结账体验**：按商店筛选清单、点商品入篮、向右拖动底部购物车无票结账；支持部分购买、在采购历史中更正实购量（剩余量自动回到待购清单）和本次运行内的单步撤销。
+- **小票 / PDF 直读模型解析与本机对账（M3）**：首页底部新增票据入口，支持多页文档相机扫描、相册多图、PDF / 图片文件多选与粘贴文本。**使用 ChatGPT 或自定义 API 时，选好票据后直接把照片或本机渲染的 PDF 页面图像交给当前视觉模型解析，导入前不做弹窗提示或二次确认**（请勿用于不愿上传的票据）。模型返回商店、票号、日期、币种、应付总额、票面件数与逐行明细；本机同步提取 PDF 文本层 / 本机 Vision OCR **仅在本地交叉核对金额**（这些本地文字不放进模型请求）。核对页支持原件缩放对照、逐行编辑/增删/拆分/合并/排除、对账差额提示、草稿退出自动保存，以及一键撤销整笔入账。
+- **防重、补扫与多语商品别名**：金额以最小货币单位整数精确计算与对账，即时优惠汇总与 `BONS DE REDUCTION` 明细自动去重只扣一次，会员奖励/余额与银行卡凭条不作为商品；包装规格（如 1L）与购买数量分开。文件 SHA-256 与商店+票号精确防重（重复导入直接关联原交易，不改金额与库存），语义指纹疑似重复需显式勾选确认；可将补扫关联到已有无票采购（保留原采购与明细 ID、只更新差额、不覆盖后续手动改量）。内置商店特定别名 → 全局已确认别名 → 50 个常见商品概念三语词法词典的匹配链，燕麦奶/牛奶、无糖/含糖等变体不盲并；未知商品身份可正常入历史，后关联不增加支出。
+- **网购订单、在途与含附件备份（M3 基础闭环）**：「网购订单」支持手动或粘贴文字录入（不抓网页、不自动下单）：报价不占需求，付款只建一笔采购，发货只记进度，签收/取消按包裹或事件编号幂等去重，实时算出已收、在途与仍可买；退款只减钱款，实物退回只记实物事件；后补发票直接关联原交易 `evidenceIDs` 不重复计费；首页展示在途概览。采购历史支持币种、实付净额、币种筛选与本月分币种净支出汇总（未知金额单独计数、不按零计）。备份默认导出包含票据原件的完整归档（魔数版本头、总长度、整体与逐附件 SHA-256、文件名白名单与引用一致性校验），仍可读取旧版 `.shoplist` 备份（注：备份页「包含原件」开关目前尚未接入导出函数，轻量备份开关接线与已知限制见 `docs/Handoff.md` §5）。
 - **库存反馈与补货线索**：可记录「某物用完了」，补货建议仅依据明确用完且之后未购入的记录，不虚构剩余天数。
-- **本地存储与备份**：清单和采购历史保存在本机 SwiftData，支持导出/导入备份文件（上限 32 MiB，覆盖前展示条目数量并二次确认）。
+- **本地存储与备份**：清单和采购历史保存在本机 SwiftData（单行快照 `Book`，快照上限 32 MiB；含附件归档容器上限 96 MiB），覆盖恢复前展示条目与票据数量并二次确认。
+
+> **跨 Agent / 多工具交接**：当前进展、实际方案与早期设计文档的差异清单、未修接线缺陷与真机部署指南见 [`AGENTS.md`](AGENTS.md) 与 [`docs/Handoff.md`](docs/Handoff.md)。
 
 ### 🚀 快速上手
 
@@ -52,25 +57,48 @@
 
 - **数据存在本机**：清单与采购记录保存在本机 SwiftData，无自建服务器、无账号体系、无广告与遥测。
 - **凭据只进钥匙串**：API Key、OAuth 令牌均保存在 iOS 钥匙串（`ThisDeviceOnly`，不随 iCloud 同步、不写入购物备份）。更换设备需重新配置。退出 ChatGPT 会删除本机令牌并尝试撤销服务端会话。
-- **最小化外发数据**：使用在线模型时，服务商会收到你提交的原文或语音转写文本。**清单读取权限（`readList`）默认关闭**——关闭时模型无法查询你的清单内容；开启后模型也只能按页查询当前商品行（每页 20 条），**永远不会自动发送录音、备注、采购历史、小票或备份文件**。
+- **数据外发边界（含 M3 票据上传规则）**：使用在线模型时，服务商会收到你提交的原文或语音转写文本。**清单读取权限（`readList`）默认关闭**——开启后模型也只能按页查询当前商品行（每页 20 条）。**在「票据与导入」中使用在线模型来源拍照、选相册图片或选 PDF 后，票据照片 / 渲染页面图像会立即直接发给所选模型解析，流程中不弹上传确认框**；本机交叉核对用的 OCR 文字不会放进该请求。录音、备注、采购历史与备份文件不会发送给模型。若来源选「Apple 端侧模型」（仅支持文字），会先在本机提取文字再交模型，图片不出本机。
 - **网络安全加固**：自定义接口强制 HTTPS，禁止 URL 内嵌账号密码，拒绝自动重定向，使用无 Cookie/无缓存的临时会话，响应体上限 4 MiB。ChatGPT 登录使用 PKCE、nonce 与 JWKS 签名校验。本应用不读取桌面端 Codex 的登录凭据。
-- **备份未加密**：导出的备份文件包含已撤销交易和备注，本身未加密，请妥善保管。备份恢复为整体覆盖（先预览数量再确认），暂不支持合并恢复。
+- **备份未加密**：导出的备份文件包含已撤销交易、备注以及（完整备份模式下）票据原件图像，本身未加密，请妥善保管。备份恢复为整体覆盖（先预览条目/票据数量再确认），暂不支持合并恢复。
 
 ### 🛠 命令行构建与测试
 
 核心逻辑位于 `ShopList/Core`，同时作为本地 Swift Package（`Package.swift`）供 macOS 单元测试直接复用：
 
 ```sh
-# 运行核心逻辑与在线协议测试（当前 19 项全部通过）
-swift test
+# 运行核心逻辑、票据/订单与在线协议测试（当前 42 项全部通过）
+swift test --disable-sandbox
 
-# 无签名构建 iPhone Debug 包
-xcodebuild -project ShopList.xcodeproj -target ShopList -configuration Debug \
-  -sdk iphoneos SYMROOT="$PWD/.build/products" OBJROOT="$PWD/.build/intermediates" \
+# 无签名构建 iPhone Debug 包（独立 DerivedData，避免与 SwiftPM 的 .build 缓存混用）
+xcodebuild -project ShopList.xcodeproj -scheme ShopList -configuration Debug \
+  -destination 'generic/platform=iOS' -derivedDataPath /tmp/ShopListDeviceDD \
   CODE_SIGNING_ALLOWED=NO build
 ```
 
-构建产物位于 `.build/products/Debug-iphoneos/ShopList.app`。在限制嵌套沙箱的环境中运行 SwiftPM 时，可为 `swift test` 添加 `--disable-sandbox`。
+无签名构建产物位于 `/tmp/ShopListDeviceDD/Build/Products/Debug-iphoneos/ShopList.app`。
+
+> 嵌套沙箱环境说明：若外部环境禁止进程再调用 `sandbox-exec`（常见于自动化沙箱），`swift test` 需加 `--disable-sandbox`，`xcodebuild` 需额外加 `OTHER_SWIFT_FLAGS="-Xfrontend -disable-sandbox"`。否则 Swift 编译器为宏插件创建的 `sandbox-exec` 子进程会失败，表现为所有 `@Observable` / `@Model` / `@Generable` 宏报 `swift-plugin-server produced malformed response`。
+
+### 📱 真机覆盖安装（保留原数据）
+
+前提：手机已用**相同 Bundle ID 与签名 Team** 安装过旧版（本仓库默认 `com.pengfeiliu.shoplist.dev2026` / Team `GS7W3VL28V`，他人 fork 请先在 Xcode 中改成自己的 Team 并先用 Xcode 跑通一次以生成描述文件）。**绝对不要先卸载旧 App**，直接覆盖安装：
+
+```sh
+# 1. 连接并信任 iPhone，查询设备标识（devicectl 列表中的 Identifier）
+xcrun devicectl list devices
+
+# 2. 签名构建（若 xcodebuild 因设备系统高于 Xcode SDK 而列不出设备，用 generic 目标构建再用 devicectl 安装）
+xcodebuild -project ShopList.xcodeproj -scheme ShopList -configuration Debug \
+  -destination 'generic/platform=iOS' -derivedDataPath /tmp/ShopListDeviceDD \
+  OTHER_SWIFT_FLAGS="-Xfrontend -disable-sandbox" build
+
+# 3. 覆盖安装（不卸载，保留沙盒容器与数据）并启动
+xcrun devicectl device install app --device <设备 Identifier> \
+  /tmp/ShopListDeviceDD/Build/Products/Debug-iphoneos/ShopList.app
+xcrun devicectl device process launch --device <设备 Identifier> com.pengfeiliu.shoplist.dev2026
+```
+
+免费个人团队（Personal Team）签发的描述文件 **7 天到期**。到期前用同一 Bundle ID 与 Team 重新构建并执行上面的覆盖安装命令即可续期且保留数据。
 
 ### 🗂 项目结构
 
@@ -83,7 +111,8 @@ ShopList/                 iOS 应用源码（SwiftUI）
   Core/ChatAccount.swift  ChatGPT OAuth 令牌管理、刷新与模型列表拉取
   SpeechInput.swift       iOS 本机语音听写转文字
   Intents.swift           5 个 App Intents 与三语快捷指令
-  Core/                   清单、采购分配、存储、备份与权限校验等核心逻辑
+  Core/                   纯 Swift 核心：清单、CAS 快照存储、金额/单位、票据解析/对账、商品别名、订单履约、RemoteReceipt 多模态工具、附件备份、权限校验
+  Receipt/                iOS 票据与订单适配与界面（PDFKit 渲染、Vision OCR、文档相机、QuickLook、核对页、订单详情、模型调度）
   *.lproj/                简体中文、English、Français 本地化资源
 Tests/                    Swift Package 单元测试
 docs/v2/                  v2 产品规格、技术架构与验收矩阵（中文）
@@ -91,9 +120,19 @@ docs/v2/                  v2 产品规格、技术架构与验收矩阵（中文
 
 ### 📌 当前状态与已知限制
 
-当前为 **0.2 开发版**。19 项自动化测试覆盖持久化、采购分配、备份恢复、工具权限与回滚，以及模拟响应下的在线协议和流式中断处理（模拟测试不代表真实账号已经联通，请用 App 内「测试连接与工具调用」验证你的服务商）。
+当前为 **0.3 开发版（build 4，完成 M3）**。42 项自动化测试全部通过，覆盖持久化与 CAS 并发冲突、采购分配与补扫差额、别名与变体防误并、票据对账与优惠去重、SHA-256/票号/语义三重去重、多模态 Chat Completions / Responses / ChatGPT 流式 namespace 协议与分块合并、本机交叉核对标记、AI 页码/字段白名单、订单报价-付款-发货-签收-取消-退款-实物退回幂等与去重、附件备份往返与多层篡改拒绝、旧版备份与磁盘库兼容。
 
-仍需真机进一步验证或尚未实现的范围：真机 Siri / 锁屏执行效果、不同在线服务商的工具调用兼容性、大列表快照性能与跨版本迁移；PRD 中的小票/订单导入（M3）、统计周期预测与比价（M4）、定时与到店提醒（M5）尚未开发（当前补货建议基于手动「用完」反馈）。请勿卸载装有数据的旧版本以免丢失清单，清理前请先导出备份。
+已在本机完成的验证：
+- `swift test --disable-sandbox`：**42/42 通过**（Xcode 26.3 / Swift 6.2.4，macOS 15 Intel）。
+- 本机样张 PDF 双路径实测：PDF 文本层+坐标、渲染成图后 Vision OCR 两条本机路径均得到 11 件商品、票面 11 件一致、优惠只扣一次且应付对平（合成夹具之外的版面规则验证）。
+- 构建与真机安装：iPhone SDK 与模拟器 SDK Debug 构建均 **0 错误 0 警告**；已在连接的 **iPhone Air（iOS 27.3）** 上用同一 Bundle ID / Team 通过 `devicectl` 直接覆盖安装并启动成功；只读导出沙盒数据库验证 0.2 原有清单与历史完整加载并通过校验（模拟器因本机 iOS 26.3 模拟器镜像首次迁移失败未作为验收依据，按用户决定直接以真机验收）。
+
+补充说明：工程代码里 `Provider.current` 在未手动设置时的默认值是 `apple`（Apple 端侧模型）；若要票据直接由在线视觉模型看图解析，请先进入菜单「购物助手」（模型来源设置）选择 **ChatGPT** 或 **自定义 API**（支持图片输入的模型）。代码层面的其他已知接线遗漏见 [`docs/Handoff.md`](docs/Handoff.md) §5。
+
+仍需真机或真实服务商进一步验证 / 尚未实现的范围：
+- **在线视觉模型实账联通与抽取准确率**：多模态请求/流式响应已由模拟协议测试覆盖，但未用真实 ChatGPT 额度或第三方 API Key 发起真实上传；不同模型的视觉能力与工具调用格式差异需在「票据与导入」里实测（模型不支持图片时会显示错误并给本地离线结果）。
+- **真机交互手测**：相机权限允许/拒绝分支、多页文档相机扫描实物、拍照模糊/倾斜长票、QuickLook 手势缩放、VoiceOver/大字体、锁屏保护下读取原件需在你的 iPhone 上手测。
+- **未做的自动化能力**：Joybuy 真实订单版式尚未做专门自动解析（用订单页的「手动新建 / 粘贴订单文字」录入）；自动入账默认只做影子评估并展示资格标签，需在票据设置里手动开启且只作用于全部核对通过的本次购物票据；PRD 中的统计周期预测与比价（M4）、定时与到店提醒（M5）尚未开发（当前补货建议仍基于手动「用完」反馈）。单次 PDF 上限 40 页 / 40 MB、单批图片 30 张，超限明确报错不截断尾页。
 
 📖 相关文档（中文）：[v2 产品规格](docs/v2/PRD.md) · [技术架构](docs/v2/Architecture.md) · [验收矩阵](docs/v2/Acceptance.md) · [原始 PRD v1.0](iPhone_Shopping_Assistant_PRD.md)
 
@@ -119,8 +158,13 @@ docs/v2/                  v2 产品规格、技术架构与验收矩阵（中文
 - **Preview before write, strict permissions**: The model proposes batches of changes via tools (add, set quantity, check/uncheck, remove, report empty/plenty). **Nothing is written to the database until you review and confirm the preview.** If the list changed while you were reviewing, stale plans are rejected. Payment, history, clear-all, and export are never exposed to the model.
 - **Siri & Shortcuts**: Five App Intents (add items, read list, report inventory, restock suggestions, open app) with trilingual trigger phrases — all benefiting from your configured online model. Write intents require authentication and confirmation.
 - **In-store shopping & checkout**: Filter by store, tap items into the basket, drag the bottom cart to check out without a receipt. Partial purchases and later quantity corrections in history return unpurchased remainders to your to-buy list. Single-step undo is available within the current session.
+- **Direct model vision parsing for receipts & PDFs, with on-device cross-check (M3)**: A new receipt button sits at the bottom of Home. Use the multi-page document camera, multi-select Photos, pick PDF/image files, or paste text. **With ChatGPT or a custom API, page images (photos or locally rendered PDF pages) go straight to your selected vision model right when you import — no pre-upload alert or confirmation dialog** (do not use online sources for receipts you do not want uploaded). The model returns store, reference, date, currency, payable total, item count and structured lines. The app simultaneously extracts PDF text / local Vision OCR **only on-device to cross-check line amounts** (that OCR text is never placed in the model request). The review screen offers zoomable original preview, per-line edit/add/split/merge/exclude, reconciliation differences, automatic draft persistence across restarts, and one-tap undo after posting.
+- **Dedup, receipt supplementation & trilingual aliases**: Exact minor-unit integer money math reconciles every receipt; immediate-discount summaries and `BONS DE REDUCTION` coupon details are deduplicated so discounts apply once, and loyalty rewards/balances and card slips never become items. Package size (1 L) stays separate from purchased quantity. Exact SHA-256 and store+reference duplicates link to the original purchase idempotently; semantic fingerprints require explicit confirmation. Receipts can supplement an existing receiptless purchase while keeping original IDs, applying only deltas, and preserving later manual edits. Matching follows store-verified alias → global verified alias → 50-concept trilingual lexicon; oat vs dairy milk and sugar-free variants are not blindly merged. Unknown product identities still post to history with their amounts and can be linked later without adding spend.
+- **Online orders, in-transit visibility & attachment backups (M3 baseline)**: **Online orders** are entered manually or from pasted text (no scraping, no auto-ordering). Quotes never reserve demand; payment creates a single purchase; shipments track progress only; deliveries and cancellations deduplicate by package/event key and compute received, in-transit and still-to-buy quantities. Refunds adjust money only, physical returns record physical events only, and later invoices attach to the existing transaction via `evidenceIDs` without double-counting spend. The home screen shows in-transit orders. History supports currency, net amounts, currency filtering and monthly net spend per currency (unknown amounts counted separately, never as zero). Backups default to a full archive with receipt originals (versioned magic header, length checks, whole-file and per-asset SHA-256, filename allowlist and reference integrity checks), with continued support for legacy `.shoplist` files. (Note: the Backup screen's "include originals" toggle is not yet wired into the archive encoder — see `docs/Handoff.md` §5 for this and other known wiring gaps.)
 - **Inventory feedback & restock hints**: Report items as "used up"; restock suggestions rely only on explicit out-of-stock reports not followed by a purchase — never made-up countdown days.
-- **Local storage & backup**: Lists and history live in on-device SwiftData. Export/import unencrypted backups (up to 32 MiB) with item-count preview and confirmation before overwrite.
+- **Local storage & backup**: Lists and history live in on-device SwiftData (single `Book` snapshot capped at 32 MiB; attachment archive container capped at 96 MiB). Backups are unencrypted, with item/receipt-count preview and confirmation before overwrite.
+
+> **Cross-agent / multi-tool handoff**: Current progress, as-built vs design-doc divergences, known wiring gaps and device deployment runbook live in [`AGENTS.md`](AGENTS.md) and [`docs/Handoff.md`](docs/Handoff.md) (in Chinese).
 
 ### 🚀 Getting Started
 
@@ -145,25 +189,48 @@ docs/v2/                  v2 产品规格、技术架构与验收矩阵（中文
 
 - **Local-first data**: Lists and purchases stay in local SwiftData. No developer-run backend, no accounts, no ads, no telemetry.
 - **Keychain-only credentials**: API keys and OAuth tokens are stored in the iOS Keychain (`ThisDeviceOnly` — never synced via iCloud and never included in shopping backups). Reconfigure on a new device. Signing out of ChatGPT removes local tokens and attempts server-side revocation.
-- **Minimal data sharing**: Online providers receive the text you submit or your voice **transcript**. **List read access (`readList`) is off by default** — when off, the model cannot query your list; when enabled, it can only read paginated list rows (20 per page). **Audio recordings, notes, purchase history, receipts, and backups are never sent automatically.**
+- **Data sharing boundaries (including M3 receipt uploads)**: Online providers receive the text you submit or your voice **transcript**. **List read access (`readList`) is off by default** — when enabled, it only reads paginated list rows (20 per page). **When importing in Receipts & import with an online model source, your receipt photos / rendered PDF pages are sent immediately and directly to that model to be parsed, with no upload confirmation prompt in the flow.** Local OCR text used for cross-checking is not included in that request. Audio, notes, purchase history and backups are not sent to the model. With **Apple on-device** selected (text-only), text is extracted locally first and images never leave the device.
 - **Hardened networking**: HTTPS-only endpoints, credentials forbidden in URLs, redirects blocked, ephemeral sessions without cookies or caching, 4 MiB response cap. ChatGPT OAuth uses PKCE, nonce, and JWKS signature verification. The app never reads desktop Codex credentials.
-- **Unencrypted backups**: Exported backups contain voided transactions and notes and are not encrypted — keep them somewhere safe. Restore overwrites the whole list after showing item counts (no merge restore yet).
+- **Unencrypted backups**: Exported backups contain voided transactions, notes and (in full-backup mode) receipt original images and are not encrypted — keep them somewhere safe. Restore overwrites local data after showing item and receipt counts (no merge restore yet).
 
 ### 🛠 Command-Line Build & Test
 
 Core logic in `ShopList/Core` is also exposed as a local Swift Package (`Package.swift`) so tests run directly on macOS:
 
 ```sh
-# Run core & online protocol unit tests (19 tests, all passing)
-swift test
+# Run core, receipt/order & online protocol tests (42 tests, all passing)
+swift test --disable-sandbox
 
-# Build unsigned iPhone Debug app
-xcodebuild -project ShopList.xcodeproj -target ShopList -configuration Debug \
-  -sdk iphoneos SYMROOT="$PWD/.build/products" OBJROOT="$PWD/.build/intermediates" \
+# Build unsigned iPhone Debug app (isolated DerivedData, separate from SwiftPM's .build)
+xcodebuild -project ShopList.xcodeproj -scheme ShopList -configuration Debug \
+  -destination 'generic/platform=iOS' -derivedDataPath /tmp/ShopListDeviceDD \
   CODE_SIGNING_ALLOWED=NO build
 ```
 
-Output: `.build/products/Debug-iphoneos/ShopList.app`. Pass `--disable-sandbox` to `swift test` in environments that disallow nested sandboxes.
+Output: `/tmp/ShopListDeviceDD/Build/Products/Debug-iphoneos/ShopList.app`.
+
+> Nested-sandbox environments: if an outer sandbox blocks child `sandbox-exec` calls (common in automation harnesses), pass `--disable-sandbox` to `swift test` and `OTHER_SWIFT_FLAGS="-Xfrontend -disable-sandbox"` to `xcodebuild`. Otherwise the compiler's macro-plugin `sandbox-exec` fails to launch and every `@Observable` / `@Model` / `@Generable` macro fails with `swift-plugin-server produced malformed response`.
+
+### 📱 Overwrite-install on a physical iPhone (keeps data)
+
+Prerequisite: the phone already has an older build signed with the **same Bundle ID and Team** (repo default `com.pengfeiliu.shoplist.dev2026` / Team `GS7W3VL28V`; forks must set their own Team in Xcode and run once from Xcode to create a provisioning profile). **Never uninstall the old app first** — overwrite directly:
+
+```sh
+# 1. Connect & trust the iPhone; find its Identifier in devicectl output
+xcrun devicectl list devices
+
+# 2. Signed build (if the device OS is newer than Xcode's SDK so xcodebuild omits it, use generic + devicectl)
+xcodebuild -project ShopList.xcodeproj -scheme ShopList -configuration Debug \
+  -destination 'generic/platform=iOS' -derivedDataPath /tmp/ShopListDeviceDD \
+  OTHER_SWIFT_FLAGS="-Xfrontend -disable-sandbox" build
+
+# 3. Overwrite-install (no uninstall, sandbox container preserved) and launch
+xcrun devicectl device install app --device <Device Identifier> \
+  /tmp/ShopListDeviceDD/Build/Products/Debug-iphoneos/ShopList.app
+xcrun devicectl device process launch --device <Device Identifier> com.pengfeiliu.shoplist.dev2026
+```
+
+Personal Team profiles expire after **7 days**. Rebuild and run the same overwrite-install command before expiry to renew without losing data.
 
 ### 🗂 Project Structure
 
@@ -176,7 +243,8 @@ ShopList/                 iOS app source (SwiftUI)
   Core/ChatAccount.swift  ChatGPT OAuth tokens, refresh & model catalog
   SpeechInput.swift       iOS on-device speech transcription
   Intents.swift           5 App Intents & trilingual App Shortcuts
-  Core/                   List, cart allocation, storage, backup & permission logic
+  Core/                   Pure Swift core: list, CAS snapshot storage, money/units, receipt parser/reconciliation, aliases, order fulfillment, multimodal receipt tools, backup archive, permissions
+  Receipt/                iOS receipt/order adapters & UI (PDFKit rendering, Vision OCR, document scanner, QuickLook, review UI, order screens, model runner)
   *.lproj/                Simplified Chinese, English, and French localizations
 Tests/                    Swift Package unit tests
 docs/v2/                  v2 PRD, architecture & acceptance matrix (in Chinese)
@@ -184,9 +252,19 @@ docs/v2/                  v2 PRD, architecture & acceptance matrix (in Chinese)
 
 ### 📌 Status & Known Limitations
 
-Currently version **0.2 (development)**. 19 automated tests cover persistence, purchase allocation, backup/restore, tool permissions & rollback, and mocked online protocol/streaming handling (mock tests don't prove live account connectivity — use **Test connection and tools** for your provider).
+Currently version **0.3 (development, build 4 — M3)**. All 42 automated tests pass: persistence & CAS conflicts, purchase allocation and supplementation deltas, alias & variant conflict protection, receipt reconciliation & coupon dedup, SHA-256 / receipt-reference / semantic dedup, multimodal Chat Completions / Responses / ChatGPT SSE namespace protocols and multi-page chunking, local cross-check flags, AI page/field allowlists, order quote-to-refund/return event idempotency, attachment backup round-trips and multi-layer tamper rejection, and legacy backup/database compatibility.
 
-Still requiring on-device verification or not yet implemented: real-device Siri / lock-screen behavior, tool-calling quirks across third-party providers, large-dataset snapshot performance and cross-version migrations. Receipt/order import (M3), statistical restock forecasting & price comparison (M4), and scheduled/geofence reminders (M5) from the PRD are not built yet (restock hints currently rely on manual "used up" reports). Do not delete a previous install containing data — export a backup first.
+Verified locally in this round:
+- `swift test --disable-sandbox`: **42/42 passing** (Xcode 26.3 / Swift 6.2.4, macOS 15 Intel).
+- Local sample PDF on both local paths: PDF text layer + bounds and rendered-page Vision OCR both yielded exactly 11 items, matching printed item count, discount applied once, and balanced payable.
+- Build & physical install: both iOS device and simulator Debug builds succeeded with **0 errors, 0 warnings**. Overwrite-installed and launched on a connected **iPhone Air (iOS 27.3)** with the same Bundle ID / Team via `devicectl`; a read-only pull of the app container database confirmed existing 0.2 list and history data loaded and validated intact. (The host's iOS 26.3 simulator image failed first-boot data migration, so per user decision acceptance ran directly on the physical phone.)
+
+Additional note: in code, `Provider.current` defaults to `apple` (Apple on-device model) until changed. To have an online vision model read receipt images directly, first choose **ChatGPT** or **Custom API** (a vision-capable model ID) in **Assistant / model settings**. See [`docs/Handoff.md`](docs/Handoff.md) §5 for other known wiring gaps.
+
+Still requiring on-device or live-provider verification / not yet implemented:
+- **Live vision-model connectivity & extraction quality**: Multimodal request/response shapes are covered by mocked protocol tests, but no real ChatGPT quota or third-party API key was used for live uploads. Vision capability and tool-calling support vary by model — test with a non-sensitive sample receipt in **Receipts & import** (if the model rejects images, an error notice is shown alongside a local offline parse you can review).
+- **Hands-on device checks**: Camera permission allow/deny paths, multi-page physical scanning, blurry/tilted/long paper receipts, QuickLook pinch zoom, VoiceOver / large text, and lock-screen data protection need manual testing on your iPhone.
+- **Not automated / not built yet**: Joybuy-specific automatic layout parsing is not claimed (use manual or paste-text order entry). Auto-post runs in shadow evaluation by default; enabling it in receipt settings only auto-posts current-trip receipts passing every check. Statistical restock forecasting & price comparison (M4) and scheduled/geofence reminders (M5) remain unbuilt. Per-import limits (40 pages / 40 MB per PDF, 30 images) fail explicitly rather than truncating tail pages.
 
 📖 Design docs (in Chinese): [v2 PRD](docs/v2/PRD.md) · [Architecture](docs/v2/Architecture.md) · [Acceptance Matrix](docs/v2/Acceptance.md) · [Original PRD v1.0](iPhone_Shopping_Assistant_PRD.md)
 
@@ -212,8 +290,13 @@ Still requiring on-device verification or not yet implemented: real-device Siri 
 - **Aperçu avant écriture, permissions strictes** : le modèle propose des lots de modifications via des outils (ajouter, modifier la quantité, cocher/décocher, retirer, signaler épuisé / suffisant). **Rien n'est écrit en base de données sans votre confirmation sur l'aperçu.** Si la liste a changé entre-temps, la requête obsolète est refusée. Le paiement, l'historique, la réinitialisation et l'export ne sont jamais accessibles au modèle.
 - **Siri et Raccourcis** : cinq App Intents (ajouter des articles, lire la liste, signaler le stock, suggestions de réapprovisionnement, ouvrir l'app) avec des phrases de déclenchement trilingues — le tout profitant de votre modèle en ligne configuré. Les intentions d'écriture exigent une authentification et une confirmation.
 - **Courses et caisse simplifiées** : filtrez par magasin, touchez un article pour le mettre au panier, faites glisser le panier en bas pour valider l'achat sans ticket. Les achats partiels et la correction ultérieure des quantités dans l'historique remettent automatiquement le solde non acheté sur la liste à faire. Annulation en un geste pendant la session en cours.
+- **Lecture directe par modèle des tickets et PDF, avec contre-vérification locale (M3)** : nouveau bouton de ticket en bas de l’accueil. Caméra de documents multipage, sélection multiple dans Photos, fichiers PDF/images ou texte collé. **Avec ChatGPT ou une API personnalisée, les images (photos ou pages PDF rendues sur l’appareil) partent directement vers votre modèle de vision dès l’import, sans alerte ni confirmation avant envoi** (n’utilisez pas le mode en ligne pour des tickets que vous ne souhaitez pas envoyer). Le modèle renvoie magasin, n° de ticket, date, devise, total à payer, nombre d’articles et lignes structurées. Le texte PDF / l’OCR local Vision est extrait en parallèle **uniquement sur l’appareil pour recouper les montants** (jamais joint à la requête du modèle). L’écran de vérification offre aperçu zoomable de l’original, édition/ajout/scission/fusion/exclusion par ligne, écart de rapprochement, sauvegarde automatique des brouillons et annulation en un geste.
+- **Anti-doublons, complément de ticket et alias trilingues** : montants exacts en unités monétaires mineures ; la remise immédiate et le détail `BONS DE REDUCTION` ne sont déduits qu’une fois ; cagnote et reçus bancaires ne deviennent jamais des produits ; conditionnement (1 L) séparé de la quantité achetée. Doublons exacts (SHA-256 ou magasin+n°) rattachés à l’achat d’origine sans changer le montant ; empreintes sémantiques à confirmer explicitement. Un ticket peut compléter un achat sans ticket existant en conservant ses identifiants et les modifications manuelles ultérieures. Correspondance par alias magasin → alias global confirmé → lexique trilingue de 50 concepts ; lait d’avoine/lait ou sans sucre non fusionnés à tort. Une ligne au produit inconnu entre en historique sans montant inventé et peut être rattachée plus tard sans dépense supplémentaire.
+- **Commandes en ligne, suivi en transit et sauvegardes avec originaux (base M3)** : les commandes se saisissent à la main ou par texte collé (aucun scraping, aucune commande auto). Un devis ne réserve rien ; le paiement crée une seule dépense ; l’expédition ne fait que suivre ; réceptions et annulations sont dédupliquées par colis/événement pour calculer reçu, en transit et reste à acheter. Remboursement = argent uniquement ; retour physique = événement physique uniquement ; une facture reçue après coup se rattache à la transaction existante sans doubler la dépense. L’accueil affiche les commandes en transit. L’historique gère devises, montants nets, filtre par devise et dépenses nettes mensuelles par devise (montants inconnus comptés à part). Sauvegarde complète avec originaux par défaut (en-tête versionné, tailles contrôlées, SHA-256 global et par fichier, noms de fichiers en liste blanche, références vérifiées), rétrocompatibilité `.shoplist` conservée (note : l’interrupteur « inclure les originaux » de l’écran de sauvegarde n’est pas encore relié à l’encodeur d’archive — voir `docs/Handoff.md` §5).
 - **Retour sur le stock et pistes de réappro** : signalez un article « terminé » ; les suggestions de réapprovisionnement se basent uniquement sur les articles signalés épuisés et non rachetés depuis — jamais sur des jours restants inventés.
-- **Stockage local et sauvegardes** : listes et historiques conservés dans SwiftData sur l'appareil. Export/import de sauvegardes non chiffrées (32 MiB max.) avec aperçu du nombre d'éléments et confirmation avant écrasement.
+- **Stockage local et sauvegardes** : listes et historiques conservés dans SwiftData sur l'appareil (instantané `Book` limité à 32 Mio ; archive avec pièces jointes limitée à 96 Mio). Sauvegardes non chiffrées avec aperçu des nombres d'éléments et confirmation avant écrasement.
+
+> **Passation entre agents / outils** : progression actuelle, écarts entre spécifications initiales et code réel, défauts de câblage connus et déploiement sur iPhone sont documentés dans [`AGENTS.md`](AGENTS.md) et [`docs/Handoff.md`](docs/Handoff.md).
 
 ### 🚀 Démarrage rapide
 
@@ -238,25 +321,48 @@ Still requiring on-device verification or not yet implemented: real-device Siri 
 
 - **Données locales** : listes et achats restent dans SwiftData sur l'appareil. Aucun serveur dédié à l'app, aucun compte à créer, aucune publicité ni télémétrie.
 - **Secrets dans le trousseau** : clés API et jetons OAuth sont stockés dans le Trousseau iOS (`ThisDeviceOnly` — jamais synchronisés via iCloud ni inclus dans les sauvegardes de courses). Reconfiguration nécessaire sur un nouvel appareil. La déconnexion de ChatGPT supprime les jetons locaux et tente leur révocation côté serveur.
-- **Données minimales transmises** : le fournisseur en ligne reçoit le texte que vous saisissez ou la **transcription** de votre voix. **La lecture de la liste (`readList`) est désactivée par défaut** — lorsqu'elle est coupée, le modèle ne peut pas interroger votre liste ; lorsqu'elle est activée, il ne lit que des lignes paginées (20 par page). **Les enregistrements audio, notes, historiques d'achat, tickets de caisse et sauvegardes ne sont jamais envoyés automatiquement.**
+- **Limites de partage (dont envoi des tickets en M3)** : le fournisseur en ligne reçoit le texte saisi ou la **transcription** de votre voix. **La lecture de la liste (`readList`) est désactivée par défaut** — une fois activée, elle ne lit que 20 lignes par page. **Dans Tickets et import, avec une source de modèle en ligne, la prise de photo, les images choisies ou les PDF sont immédiatement envoyés en pages images au modèle choisi pour analyse, sans fenêtre de confirmation avant envoi.** Le texte OCR local de recoupement n’est pas joint à cette requête. Ni audio, ni notes, ni historique d’achats, ni sauvegardes ne sont envoyés au modèle. Avec **Apple local** (modèle textuel uniquement), le texte est extrait sur l’iPhone et les images ne quittent jamais l’appareil.
 - **Réseau renforcé** : HTTPS obligatoire, identifiants interdits dans les URL, redirections refusées, sessions éphémères sans cookies ni cache, réponses limitées à 4 MiB. OAuth ChatGPT avec PKCE, nonce et vérification de signature JWKS. L'app ne lit jamais les identifiants Codex de bureau.
-- **Sauvegardes non chiffrées** : les sauvegardes exportées contiennent les transactions annulées et les notes et ne sont pas chiffrées — conservez-les en lieu sûr. La restauration écrase l'intégralité après aperçu des quantités (pas de fusion pour le moment).
+- **Sauvegardes non chiffrées** : les sauvegardes exportées contiennent transactions annulées, notes et (en mode complet) les images originales des tickets, sans chiffrement — conservez-les en lieu sûr. La restauration écrase l’intégralité après aperçu des nombres d’articles et de tickets (pas de fusion).
 
 ### 🛠 Compilation et tests en ligne de commande
 
 La logique métier de `ShopList/Core` est également exposée comme paquet Swift local (`Package.swift`) afin d'exécuter les tests directement sous macOS :
 
 ```sh
-# Lancer les tests unitaires (logique métier et protocoles en ligne — 19 tests, tous verts)
-swift test
+# Lancer les tests unitaires (logique métier, tickets, commandes — 42 tests, tous verts)
+swift test --disable-sandbox
 
-# Compiler l'app iPhone Debug sans signature
-xcodebuild -project ShopList.xcodeproj -target ShopList -configuration Debug \
-  -sdk iphoneos SYMROOT="$PWD/.build/products" OBJROOT="$PWD/.build/intermediates" \
+# Compiler l'app iPhone Debug sans signature (DerivedData dédié, séparé du .build de SwiftPM)
+xcodebuild -project ShopList.xcodeproj -scheme ShopList -configuration Debug \
+  -destination 'generic/platform=iOS' -derivedDataPath /tmp/ShopListDeviceDD \
   CODE_SIGNING_ALLOWED=NO build
 ```
 
-Produit généré : `.build/products/Debug-iphoneos/ShopList.app`. Ajoutez `--disable-sandbox` à `swift test` dans les environnements interdisant les bacs à sable imbriqués.
+Produit généré : `/tmp/ShopListDeviceDD/Build/Products/Debug-iphoneos/ShopList.app`.
+
+> Environnements à bac à sable imbriqué : si un bac à sable externe interdit les appels `sandbox-exec` enfants, ajoutez `--disable-sandbox` à `swift test` et `OTHER_SWIFT_FLAGS="-Xfrontend -disable-sandbox"` à `xcodebuild`. Sinon le `sandbox-exec` des plugins de macros échoue et toutes les macros `@Observable` / `@Model` / `@Generable` échouent avec `swift-plugin-server produced malformed response`.
+
+### 📱 Installation par-dessus sur iPhone réel (données conservées)
+
+Prérequis : l’iPhone possède déjà une version installée avec le **même Bundle ID et la même Team** (dépôt par défaut `com.pengfeiliu.shoplist.dev2026` / Team `GS7W3VL28V` ; pour un fork, choisissez votre Team dans Xcode et lancez une fois depuis Xcode pour créer le profil de provisionnement). **Ne désinstallez jamais l’ancienne app** — installez directement par-dessus :
+
+```sh
+# 1. Connectez et faites confiance à l’iPhone ; relevez l’Identifier dans devicectl
+xcrun devicectl list devices
+
+# 2. Compilation signée (si l’OS de l’appareil dépasse le SDK de Xcode et n’apparaît pas dans -destination)
+xcodebuild -project ShopList.xcodeproj -scheme ShopList -configuration Debug \
+  -destination 'generic/platform=iOS' -derivedDataPath /tmp/ShopListDeviceDD \
+  OTHER_SWIFT_FLAGS="-Xfrontend -disable-sandbox" build
+
+# 3. Installation par-dessus (sans désinstallation, conteneur de données conservé) et lancement
+xcrun devicectl device install app --device <Identifier de l’appareil> \
+  /tmp/ShopListDeviceDD/Build/Products/Debug-iphoneos/ShopList.app
+xcrun devicectl device process launch --device <Identifier de l’appareil> com.pengfeiliu.shoplist.dev2026
+```
+
+Les profils « Personal Team » expirent au bout de **7 jours**. Relancez la compilation et la même commande d’installation par-dessus avant expiration pour renouveler sans perdre vos données.
 
 ### 🗂 Structure du projet
 
@@ -269,7 +375,8 @@ ShopList/                 Code source iOS (SwiftUI)
   Core/ChatAccount.swift  Jetons OAuth ChatGPT, renouvellement et catalogue de modèles
   SpeechInput.swift       Transcription vocale locale d'iOS
   Intents.swift           5 App Intents et Raccourcis trilingues
-  Core/                   Logique de liste, achats, stockage, sauvegarde et permissions
+  Core/                   Cœur pur Swift : liste, stockage instantané CAS, montants/unités, analyse et rapprochement de tickets, alias, commandes, outils multimodaux, sauvegarde d’archive, permissions
+  Receipt/                Adaptateurs et écrans iOS tickets/commandes (rendu PDFKit, OCR Vision, caméra de documents, QuickLook, vérification, détail commande, orchestration modèle)
   *.lproj/                Ressources en chinois simplifié, anglais et français
 Tests/                    Tests unitaires du paquet Swift
 docs/v2/                  PRD v2, architecture et matrice d'acceptation (en chinois)
@@ -277,9 +384,19 @@ docs/v2/                  PRD v2, architecture et matrice d'acceptation (en chin
 
 ### 📌 État du projet et limites connues
 
-Version actuelle : **0.2 (développement)**. 19 tests automatisés couvrent la persistance, la répartition des achats, la sauvegarde/restauration, les permissions d'outils et le retour arrière, ainsi que les protocoles en ligne et l'interruption de flux sur réponses simulées (ces tests simulés ne prouvent pas la connexion à un compte réel — utilisez **Tester la connexion et les outils**).
+Version actuelle : **0.3 (développement, build 4 — M3)**. Les **42 tests automatisés** passent tous : persistance et conflits CAS, répartition et compléments d’achat, protection des variantes d’alias, rapprochement et déduplication des remises, triple déduplication SHA-256 / n° de ticket / empreinte sémantique, protocoles multimodaux Chat Completions / Responses / SSE namespace ChatGPT et découpage multipage, recoupement local des montants, listes blanches de champs/pages IA, idempotence des événements de commande du devis au retour, aller-retour de sauvegarde avec pièces jointes et rejet des altérations, compatibilité des anciennes sauvegardes et bases disque.
 
-Encore à vérifier sur appareil ou non implémenté : comportement réel de Siri et de l'écran verrouillé, compatibilité fine des outils selon les fournisseurs tiers, performances des instantanés sur de très grandes listes et migrations entre versions. L'import de tickets/commandes (M3), les prévisions statistiques de consommation et la comparaison de prix (M4), ainsi que les rappels programmés ou géolocalisés (M5) décrits dans le PRD ne sont pas encore développés (les suggestions de réappro reposent actuellement sur les signalements manuels « épuisé »). Ne désinstallez pas une ancienne version contenant des données — exportez d'abord une sauvegarde.
+Vérifié localement dans cette itération :
+- `swift test --disable-sandbox` : **42/42 verts** (Xcode 26.3 / Swift 6.2.4, macOS 15 Intel).
+- Échantillon PDF local testé par deux chemins : couche texte PDF + positions et OCR Vision après rendu aboutissent tous deux à 11 articles, nombre imprimé concordant, remise déduite une seule fois et total équilibré.
+- Compilation et installation réelle : compilations Debug iOS appareil et simulateur **0 erreur, 0 avertissement**. Installation par-dessus et lancement réussis sur un **iPhone Air (iOS 27.3)** connecté avec le même Bundle ID / Team via `devicectl` ; lecture seule du conteneur confirmant le chargement intact des données 0.2 (liste et historique). (L’image de simulateur iOS 26.3 de l’hôte a échoué à sa première migration de données ; conformément à la décision de l’utilisateur, la validation a été faite directement sur l’iPhone réel.)
+
+Précision : dans le code, `Provider.current` vaut `apple` (modèle local Apple) tant qu’aucune source n’a été choisie. Pour que les tickets soient lus directement en image par un modèle en ligne, choisissez d’abord **ChatGPT** ou **API personnalisée** (modèle compatible vision) dans les réglages de l’assistant. Autres défauts de câblage connus : voir [`docs/Handoff.md`](docs/Handoff.md) §5.
+
+Encore à vérifier ou non implémenté :
+- **Connexion réelle des modèles de vision et taux d’exactitude** : les formats de requêtes/réponses sont testés en simulation, mais aucun appel réel n’a été facturé sur un compte ChatGPT ou une clé tierce. Capacités vision et outils varient selon les modèles — testez dans **Tickets et import** (si le modèle refuse les images, une notice explique l’échec et propose le résultat de l’analyse locale hors ligne à vérifier).
+- **Tests manuels sur iPhone** : autorisations caméra acceptées/refusées, scan multipage de vrais tickets, photos floues/inclinées/longues, zoom QuickLook, VoiceOver / grandes polices et protection de fichiers sur écran verrouillé.
+- **Non automatisé / non développé** : pas d’analyseur spécifique automatique des mises en page Joybuy (saisie manuelle ou texte collé dans Commandes). La validation automatique reste en évaluation « mode ombre » par défaut (activable dans les réglages des tickets, uniquement pour les tickets « courses en cours » qui passent tous les contrôles). Prévisions statistiques et comparaison de prix (M4) et rappels (M5) non développés. Limites par lot (40 pages / 40 Mo par PDF, 30 images) signalées explicitement sans tronquer les pages finales.
 
 📖 Documentation de conception (en chinois) : [PRD v2](docs/v2/PRD.md) · [Architecture](docs/v2/Architecture.md) · [Matrice d'acceptation](docs/v2/Acceptance.md) · [PRD v1.0 original](iPhone_Shopping_Assistant_PRD.md)
 

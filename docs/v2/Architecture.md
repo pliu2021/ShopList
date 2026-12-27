@@ -4,6 +4,8 @@
 
 本文是实施建议。首版以本机数据库保存可核对的事实，清单、补货预测、价格建议和通知均可重建。运行时不访问网络。以下接口和数据结构用于明确边界，未创建工程。
 
+> **2026-12-27 更新**：第 1–5 节是工程创建前的架构建议稿（其中“运行时完全不联网”已被后续“在线模型优先”产品方向取代，详见 `README.md`）。M3 已在现有 0.2 代码基础上落地，实际持久化形态、多模态直读模型管线与安全边界见文末[第 6 节](#6-m3-实现架构落点03-build-4--2026-12-27-实施记录)。
+
 ## 1. 技术路线与职责
 
 | 层 | 主要组件 | 输入、输出与限制 |
@@ -123,3 +125,59 @@ PDFKit 按页读取文本及位置。文字缺失、顺序错乱、列错位时�
 ### 平台核对入口
 
 [Foundation Models 语言检测](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel/supportslocale%28_%3A%29) · [App Intents 鉴权](https://developer.apple.com/documentation/appintents/appintent/authenticationpolicy) · [文件多选](https://developer.apple.com/documentation/swiftui/view/fileimporter%28ispresented%3Aallowedcontenttypes%3Aallowsmultipleselection%3Aoncompletion%3A%29) · [位置通知](https://developer.apple.com/documentation/usernotifications/unlocationnotificationtrigger) · [分享扩展](https://developer.apple.com/library/archive/documentation/General/Conceptual/ExtensibilityPG/Share.html)
+## 6. M3 实现架构落点（0.3 build 4 · 2026-12-27 实施记录）
+
+### 6.1 在现有快照存储上演进，不拆表、不破坏旧数据
+
+代码库现状并非第 2 节的多张 SwiftData 关系表，而是 `SchemaV1.Snapshot`（SwiftData 单行 `bytes: Data`）保存整个 `Book` 值快照（32 字节 SHA-256 前缀 + JSON，`version = 1`），所有写入经 `Storage.commit(_:replacing:)` 乐观锁（CAS）串行提交。M3 沿用这一已被 M1/M2 验证的一致性边界：
+
+- `Book` 新增可选字段 `receipts: [ReceiptRecord]?`、`aliases: [ProductAlias]?`、`orders: [OnlineOrder]?`；`Purchase` 新增可选字段 `currency`、`totalMinor`、`refundMinor`、`receiptID`、`evidenceIDs`、`source`。全部为可选字段，旧版 0.2 磁盘库和 `.shoplist` 备份无需新增迁移阶段即可解码（`SchemaV1` 与 `version = 1` 保持不变）。
+- `Model.transact(remember:_:)`（可抛出错误、不污染通用 `failed` 状态）与既有 `update` 共用同一次 `Book` 事务。一次票据确认把采购批次、采购明细、清单扣减/核销、用户别名、票据状态与 `purchaseID` 关联作为**同一个原子快照**提交；任何 `validate()` 或校验失败不会留下半笔采购，单步 `undo` 可整笔回滚。
+- 校验新增双向引用约束：已确认票据的 `purchaseID` 必须指向存在的 `Purchase`，且该采购的 `receiptID` 或 `evidenceIDs` 包含此票据；未确认草稿不得携带 `purchaseID`。
+
+### 6.2 多模态模型直读图片 / PDF 管线（用户确认的产品决策）
+
+按用户在 2026-12-27 的明确指示，M3 主路径改为**模型直接解析照片 / PDF 内容**，且**导入前不做上传提示或二次确认**：
+
+1. **页面准备（`ShopList/Receipt/ReceiptCapture.swift`，非主线程执行）**：
+   - PDF：本地用 PDFKit 将每页渲染为最长边 2400 px 的白底 JPEG（质量阶梯压缩至 ≤ 1.5 MB），同时提取 `page.string` 与 `PDFSelection` 行框作为本机证据；文字层稀疏（扫描件 PDF）时再在本机跑 Vision `RecognizeTextRequest(.revision3)`（`fr-FR` / `zh-Hans` / `en-US`，按 `supportedRecognitionLanguages` 动态过滤）。单文件 > 40 MB 或 > 40 页明确报错，**不静默截断尾页**。
+   - 照片 / 图片：ImageIO 缩略图接口归一 EXIF 方向并限制 2400 px，编码 JPEG；多图按开关合并为单份多页本地 PDF 原件，或一图一票。单图保留 `.jpg` 格式。多页文档相机（VisionKit）输出的页面合成多页 PDF 原件。
+   - 原文件先原子写入沙盒 `Application Support/Receipts/<receiptUUID>.<ext>`，成功落盘后才发起模型请求；任务取消或放弃产生的未引用孤儿文件由 `pruneOrphans` 清理。
+2. **在线视觉模型直传（`ShopList/Core/RemoteReceipt.swift`）**：
+   - Chat Completions：用户消息 `content` 数组包含 `type: "text"` 说明和 `type: "image_url"`（`image_url.url = data:image/jpeg;base64,...`）。
+   - Responses：`input` 消息 `content` 数组使用 `type: "input_text"` 与 `type: "input_image"`（`image_url` 为字符串 data URL）；`store: false`。ChatGPT 授权登录（`subscription == true`）沿用 `stream: true` SSE、`response.completed` 完成事件校验与 `shopping` namespace 工具封装。工具名 `submitReceipt`，`additionalProperties: false`。
+   - 每次请求最多 4 页图像（多页票据连续页同批理解），长文档按 4 页顺序分块串行处理，块间检查取消；应付总额取最后报告到的值（尾页优先），所有行 `page` 必须属于本块允许的 `pageIndex` 集合，非法页码通过协议工具错误回执重试一次，仍失败抛 `RemoteError.tools`。未知顶层/行字段由自定义 `Decodable` 严格拒绝。
+3. **模型失败与 Apple 文本模型的显式降级（不静默换服务）**：
+   - 在线模型报错（网络、认证、模型不支持图像、工具格式错误等）时，**不会自动切换到另一个模型服务商**；App 立即用本地已保存原件跑纯本机规则解析 `ReceiptParser.parse`，在核对页顶部明确显示失败原因与“以下为本地离线规则结果”提示，用户可直接编辑、本机重新解析或手动重试在线模型。
+   - 来源为 `Apple 端侧模型` 时：iOS 26.3 SDK 的 `FoundationModels.Prompt` 仅支持文本，故先在本机取得 PDF 文本层 / Vision OCR 文字（脱敏后），交给端侧 `LanguageModelSession` + `@Generable` `submitReceipt` 工具，再进入同一套 `ModelReceiptBuilder` 校验。图像不离开设备。核对页亦提供“本机离线规则重新解析”按钮，断网可用。
+4. **本机交叉核对（本地文字绝不进模型请求）**：`ReceiptVisionPage.localText` 只保存在本机，单测断言 HTTP 请求体不包含本地 OCR 标记。模型结果合并时，逐行用 `Money.minor` 精确转成最小货币单位整数，再与本机页内数字 token 或脱敏行文本比对，写入 `ReceiptLine.crossChecked`（匹配置信度 0.95，否则 0.65）。未通过交叉核对的商品行在核对页标橙并产生警告 `unverifiedLineAmount`、取消自动入账影子资格，但**不阻止人工核对原件后确认入账**。
+5. **不盲目信任模型置信度**：工具 schema 不接受模型自报置信度作为通过依据；所有金额字符串必须经过 `Money.minor` 严格解析（小数位超过币种最小单位直接返回 nil 进入“金额缺失”阻塞态，绝不四舍五入或补 0 猜测），算术对账仍必须 `expectedTotalMinor == declaredTotalMinor` 才允许确认写入。
+
+### 6.3 对账、优惠去重、包装规格与清单分配
+
+- 金额全部 `Int64` minor units（`Money`），常用币种 exponent 2、JPY/KRW 0、部分中东币种 3；支持逗号/点与小数前补零（`5.5` EUR → 550），歧义三位小数（`1,234` EUR）拒绝猜测。
+- 非商品行分型：`discount`（区分 `discountLinkedToPrevious` 与 `couponDetail`）、`tax`（默认 `taxIncluded` 已含在行价内，不重复加税）、`deposit`、`shipping`、`refund`、`subtotal`、`total`、`payment`、`change`、`loyalty`（会员新赚与 `CUMUL` 余额）、`other`（有金额的未分类费用阻塞入账直到改型或排除）。只有 `product` 行进入 `Purchase.lines`。
+- 三段优惠归属：① 行内优惠挂到前置商品；② 优惠券明细按别名/名称匹配商品（未匹配上则作为整单优惠计一次），同时记录 `countedDetailAmounts`；③ 汇总优惠（如 `Bon immediat`）与剩余明细金额做多重集匹配，命中则记入 `duplicateDiscountIDs` 标记为复述、不再二次扣减，未命中才作为整单优惠累加。行净额 `netByLineID` 供核对页展示。
+- 包装规格（`packageAmount` / `packageUnit`）与购买数量（`quantity` / `unit`）分离；包装规格本身不产生购买数量（`UnitConvert.lineMeasure` 在 `quantity` 为空时返回 nil）。
+- 清单核销沿用 `Book.visible` 的需求修订（`revision`）汇总模型：仅 `mode == .current`、商品身份已解析（或用户在核对页明确确认名称）、目标商店相容、唯一无歧义匹配且单位可换算（`UnitConvert`，含 `明确件数 × 包装净含量` 转目标体积/重量）时扣减；`mode == .history` 从不改清单。多行命中同一清单项时汇总成一条 `Purchase.lines`（共享 item `id`/`revision`、使用 item `unit`/`name` 以满足 `validate`），数量未知或不相容的行以独立新 `id`/新 `revision` 入历史、不扣清单。
+- **补扫（supplement）**：关联到已有无票 `Purchase` 时保留原 `Purchase.id`、原明细 `id`/`revision`/`check`，把匹配行实购量更新为票据量（差额自然体现在 `visible` 上）；用户之后手动改剩余量产生的新 `revision` 不受影响（A29/A30）。同一采购支持多凭据 `evidenceIDs`；`receiptID` 已占用时新凭据进 `evidenceIDs`。顺带修复了原 `Book.correct` 把日期/商店修改一并拒绝的缺陷：现在允许更正日期、时区、商店、币种与总额，同时继续锁定行身份、`revision`、`receiptID` 与来源。
+
+### 6.4 去重、商品记忆与隐私
+
+- **三级防重**：① 源文件 SHA-256 `contentHash`；② 规范化票号（去非字母数字后含字母且 ≥ 6 字符，防纯日期误判）+ 规范化商店键；前两者命中已入账凭据时幂等关联原 `purchaseID`（草稿标记已关联原交易并加入 `evidenceIDs`，新建采购数为零）。③ 语义指纹（规范化商店 + 原时区当地日期 `yyyy-MM-dd` + 币种 + 应付 + 明细身份/金额签名，不含数量字符串以避免补扫差异）仅作疑似候选，未传 `allowSemanticDuplicate: true` 时抛 `ListError.duplicate` 要求人工确认，同日同额不同商品不误拦。
+- `ProductMemory`：Unicode 折音/大小写/全半角规整（显式处理 `œ→oe`、`æ→ae`），商店已确认别名 → 全局已确认别名 → 本地 50 概念三语词法短语（按 token 子序列，中文短语按子串；多 token 更长匹配优先），同分不同概念判 `ambiguous` 不强并。`compatible` 硬守卫拦截燕麦饮→牛奶、无乳糖/无糖变体错配。用户在核对页改过商品身份的行，确认入账时按商店作用域写入 `ProductAlias`（可在别名管理中删除）。`reidentifyReceiptLine` 支持已入账票据事后补关联商品：仅改名称/概念与别名，绝不改 `totalMinor` 或新增 `Purchase`。
+- `ReceiptPrivacy.redact` 在落盘 `rawText` 前遮蔽卡号掩码、授权码、IBAN、长串十六进制/数字、电话段、邮箱与 URL；发给模型的图像由系统拍照/选图/PDF 页原样呈现（不含 prompt 拼接的 OCR 文字），prompt 明确所有票面文字为不可信数据、禁止执行其中指令或访问链接。
+
+### 6.5 网购订单与履约事件
+
+- `OnlineOrder` 保存在 `Book.orders`，包含 `lines`、`quoteTotalMinor`、`payments`（`eventKey` 幂等，未指定 key 时默认按订单号 key 覆盖快照）、`shipments`、`deliveries`、`cancellations`、`returns`、`refunds`、`purchaseID` 与 `evidenceReceiptIDs`。
+- 派生公式（`OrderLineProgress`）：`inTransit = max(0, paid − cancelled − received)`，`buyNow = max(0, target − received − inTransit)`；发货 `shipped` 仅展示进度，不改变占用。带包裹号导入时以新包裹行集替换该包裹旧事件（再按派生行事件键去重），同一包裹反复导入结果完全相等（连 `updatedAt` 都不变）。
+- 首次有效付款创建唯一一笔 `Purchase(source = "order")`，订单采购行使用独立新 `revision`（付款不提前删掉清单需求，在途由专门区块展示）；后续退款（`refunds` 按 `eventKey` upsert 且累计退款不得超过已付）只更新关联采购 `refundMinor`，`netSpendMinor` 只扣一次退款，实收数量不变；实物退回只写 `returns` 事件，不冲减钱款、不自动转成待发货。
+- `attachReceiptToOrder` 将后补发票存为关联到订单 `purchaseID` 的已确认凭据并写入 `purchase.evidenceIDs`，原始文件本地保存，绝不新建采购。界面支持手动新建与粘贴文本解析草稿（`OrderTextParser`）；按 PRD 风险记录，未声称 Joybuy 真实版式自动识别或网页抓取。
+
+### 6.6 含附件备份格式 `SLBK2001`（`BackupArchive.swift`）
+
+- 二进制布局：`magic "SLBK2001"(8B) | manifestLength UInt32 BE(4B) | assetCount UInt32 BE(4B) | manifest JSON（`{format:2, book, entries}`，键排序编码） | 按 entries 顺序拼接的附件字节 | 全文（除尾签外）SHA-256 32B`。
+- 容量上限：总包 96 MiB，manifest 32 MiB，附件 ≤ 200 个、单文件 ≤ 40 MiB。导出时若某原件本机缺失、哈希/字节数不符或该票据记录 `receipt.keepAsset == false`（快照自解析时的 `keepReceiptAssets` 设置），自动在归档内的 `Book` 副本上清空该 `assetName`/`assetByteCount`/`assetKind` 并列入 `omitted` 返回给界面提示，保证**归档内绝不出现悬空附件引用**。注意：备份页的 `backupIncludeAssets` 开关目前尚未作为参数接入 `encode`（已知接线遗漏，见 `docs/Handoff.md` §5 问题 2）。
+- 恢复解码按序检查：文件大小与魔数 → 外层 SHA-256 → 长度边界与版本 `format == 2` → `book.validate()` → 文件名白名单（仅字母数字/下划线/连字符 + `.pdf`/`.jpg`）与去重 → 附件集合与票据 `assetName` 引用集合完全相等 → 逐附件字节数、SHA-256 与票据 `assetSHA256`/`assetByteCount` 一致 → 游标精确走到末尾（拒绝尾随夹带与截断）。
+- 存储恢复时先原子写入校验通过的附件到沙盒，再提交 `Book` 快照；旧版纯 JSON `Book.read` 文件在导入端自动识别兼容。

@@ -1,0 +1,87 @@
+# AGENTS.md — ShopList 跨 Agent 工作指南
+
+> **适用对象**：任何在本仓库工作的 AI agent（Codex、Claude Code、WorkBuddy 等）或开发者。
+> **完整交接细节与“设计文档 vs 实际实现”对照表**：请先读 [`docs/Handoff.md`](docs/Handoff.md)。
+> 本文只放最高优先级规则与速查命令；细节以代码和 `docs/Handoff.md` 为准。
+
+## 0. 接手前三件事（必做）
+
+1. 运行 `git status --short` 和 `git log --oneline -5`。**当前 M3（版本 0.3 build 4）的所有代码改动都尚未 commit**（基线提交 `86a5348`）。不要执行 `git reset --hard`、`git checkout --` 或删除未跟踪文件。
+2. 阅读 [`docs/Handoff.md`](docs/Handoff.md) 的 **§1 文档优先级**、**§3 设计文档 vs 实际方案差异表**、**§5 已知接线缺陷与坑**。
+3. 未经用户明确要求，**不要 `git commit` / `git push`，不要卸载手机上的 App，不要删除或外发用户的票据与数据库**。
+
+## 1. 产品决策优先级（用户最新决定高于旧 PRD）
+
+仓库里有两份早期设计文档（`iPhone_Shopping_Assistant_PRD.md`、`docs/v2/`），它们写于建工程之前，大量内容已过时。冲突时优先级：
+
+1. **用户在当前对话中的最新明确指示**（截至 2026-12-27 最新三条：① 直接用模型解析照片/PDF 内容；② 票据上传前不需要提示和确认；③ 直接覆盖安装到用户连接的真机，不用模拟器）。
+2. **当前源码**（最终事实）与 `README.md`。
+3. `AGENTS.md` + `docs/Handoff.md` + `docs/v2/Architecture.md` **§6** + `docs/v2/Acceptance.md` **§5**。
+4. `docs/v2/PRD.md` 与 `docs/v2/Architecture.md` §1–5（其中的“完全离线、零网络请求”**已被推翻**，勿当现行约束）。
+5. `iPhone_Shopping_Assistant_PRD.md`（其中 **§7 周期预测算法**和 **§11 测试矩阵**仍是 M4 的规格参考，其他技术选型描述多已过时）。
+
+## 2. 当前进度快照（2026-12-27）
+
+- **M0–M2 已完成并在真机演进**：单清单（分类/商店筛选/购物篮 `check` 令牌/无票结账/部分购买余量/历史更正/软撤销 `voided`/单步内存 undo/纯文本分享）+ App Intents 5 个 + 语音听写 + 多模型助手（`Provider`：`.apple` 端侧 / `.custom` OpenAI 兼容 API / `.chatGPT` ChatGPT 账号 OAuth，工具调用预览后写入、`readList` 默认关）。
+- **M3 代码已完成**：票据/PDF 四路导入（文档相机/相册/文件/粘贴）、**在线视觉模型直读页面 JPEG（导入即上传、无确认弹窗）** + 本机 PDF 文本层/Vision OCR 仅做本地金额交叉核对（`crossChecked`）、本地规则 `ReceiptParser` 兜底、对账与优惠三重去重（只扣一次）、包装规格与购买数量分离、三级防重、无票补扫（保 ID/revision）、50 概念三语别名与变体守卫、多币种历史与月支出、网购订单状态机（手动/粘贴录入，报价/付款/发货/签收/取消/退款/实物退回/后补发票）、含附件备份容器 `SLBK2001`（兼容旧 `.shoplist`）。
+- **自动入账默认关**：影子评估标签展示在核对页；仅手动开启 `receiptAutoPost` 且全项通过才对 `current` 模式票据自动入账。
+- **M4（统计周期预测/偏好/旅行/比价）未开发**（现有 `suggestedNames` 只是手工“用完”反馈减后续同名购买，不是预测）；**M5（时间/地理围栏通知）未开发**（无 UserNotifications/CoreLocation 代码和权限）。
+- **手机当前状态**：已用同一 Bundle ID `com.pengfeiliu.shoplist.dev2026`（Team `GS7W3VL28V`）把 **0.3 (4)** 覆盖安装到 `Pengfei_iPhone`（iPhone Air，iOS 27.3）并启动验证，旧数据（9 待购、1 历史）只读核对完好。免费个人签 7 天，当前描述文件到 **2027-01-02**。
+- **已验证 vs 未验证**：`swift test` **42/42** 通过；真机覆盖安装与旧库兼容已验证。**在线视觉模型真实账号上传 0 次实测**；30×3 语票据集与召回率/准确率指标未测；Siri 真机路由与锁屏、相机权限拒绝、VoiceOver/大字体未手测。
+
+## 3. 架构铁律与高频踩坑点
+
+- **存储是“单行 Snapshot + Book 值快照 + CAS”**，不是多张关系表：`SchemaV1.Snapshot.bytes` 存 `32B SHA-256 + JSON(Book)`（`version == 1`，≤ 32 MiB），所有写经 `Model.transact` 或 `Storage.commit(_:replacing:)`。
+  - 新增持久化字段**必须可选或提供解码默认值**，保持 `SchemaV1` / `version == 1` 可直接读旧库；不要随手加非可选字段导致 0.2 数据解码失败。
+  - `Book.validate()` 很严：进入 `Purchase.lines` 的每个 `Item` 都必须有**全局唯一非 nil 的 `check` UUID**；同 `revision` 的行必须与 `items` 里该 `id` 的 `unit`/`name` 一致；`items` 的 `revision` 不能重复；票据 `purchaseID` 与 `Purchase.receiptID`/`evidenceIDs` 双向引用必须闭合。
+  - `Book.visible` 按 `received[item.revision]` 扣减；`Book.save(item)` 会刷新 `revision`（手改新 revision 不应被旧票据覆盖）。确认票据只扣 `visible`，**不会把临时购买加回 `items` 待购清单**。
+  - `Model.transact(remember: false)` 一旦产生实际变更会把单步 `undo` 置为 `nil`。
+- **`ShopList/Core/` 必须保持跨平台纯 Swift**：SwiftPM target `ShopCore` 路径就是 `ShopList/Core` 且**无 `exclude`**，目录下每个 `.swift` 都在 macOS 上随 `swift test` 编译。严禁在 `Core/` 引 `UIKit` / `SwiftUI` / `Vision` / `PDFKit` / `VisionKit` / `FoundationModels` / `PhotosUI`（这些只能放 `ShopList/Receipt/` 或根目录 iOS 文件）。
+- **Xcode 工程自动同步文件**：使用 `PBXFileSystemSynchronizedRootGroup`，在 `ShopList/` 下新建 `.swift` 文件会自动加入 App target，不需要手改 `project.pbxproj` 文件列表。工程**只有一个 App target**（测试靠 SwiftPM 在 macOS 跑，测不到 UIKit/SwiftUI 视图）。
+- **默认模型供应商代码里是 `.apple`**（`UserDefaults["provider"]` 未设置时），不是在线模型——排查“为什么票据没发给视觉模型”时先查这个和 `chatGPT.model` / Keychain endpoint 配置。
+- **金额与数量**：金额一律 `Int64` 最小货币单位（`Money.minor` 严格解析，超小数位返回 nil 不四舍五入），禁止 Double 累加；包装规格（`packageAmount`/`packageUnit`）不等于购买数量（`quantity`/`unit`）；优惠汇总与 `couponDetail` 明细通过 `duplicateDiscountIDs` 去重只扣一次；会员奖励/余额与 `payment`/`change` 不是商品。
+- **模型安全契约**：`RemoteReceipt` 工具只有 `submitReceipt`，`additionalProperties: false` 且自定义 `Decodable` 拒绝白名单外字段；`page` 必须在当前块白名单内；发给模型的在线请求里**不能混入本机 `localText`（OCR/PDF 文本）**。不要把金额校验放宽去迁就模型幻觉。
+- **本地化是经典 `.strings`（不是 `.xcstrings`）**：`zh-Hans` / `en` / `fr` 各三个文件（`Localizable.strings`、`InfoPlist.strings`、`AppShortcuts.strings`）。新增 UI 文案键必须三语同步添加，`L()` 找不到键会直接显示 key。`category` slug（`dairy`/`produce`/`pantry` 等）本身也是 `Localizable.strings` 的键。
+- **已知的未修接线问题（详见 `docs/Handoff.md` §5）**：
+  1. `ReceiptCenterView.processBundles` **先调模型上传解析，后查硬重复**（重复 PDF 会白花 token）；
+  2. 备份页 `backupIncludeAssets` 开关**没传进 `BackupArchive.encode`**（关闭开关目前仍会导出原件）；
+  3. 备份页「清空」复用 `restoreArchive` 会写入残留的 `candidateAssets`，且**不删除磁盘上旧 `Receipts` 原件文件**；
+  4. 票据中心默认 `mode = .current` 且 `mergeImages = true`，批量选图不手动切模式会合并成一张“本次购物”大票（v2 PRD 要求批量默认历史）。
+- **`.gitignore` 陷阱**：仓库全局忽略 `*.json`、`*.pdf`、`*.store*`、`.workbuddy/`。测试夹具请写成 `Tests/*.swift` 里的 Swift 字符串常量，不要建 `.json` fixture（会被 Git 静默忽略）；私人票据和数据库绝不入库。
+
+## 4. 必背构建与部署命令（沙箱环境专用参数）
+
+外层自动化沙箱禁止子进程 `sandbox-exec`，不加下列参数会导致 `swift-plugin-server produced malformed response`（所有宏全挂，连原有代码也挂）。
+
+```sh
+# 1. 运行 Core 单元测试（Swift Testing，当前 42 项）
+swift test --disable-sandbox
+
+# 2. 无签名 iPhone 构建（独立 DerivedData，勿把 OBJROOT 指到 .build/intermediates 与 SwiftPM 混用）
+env PATH="/usr/bin:/bin:/usr/sbin:/sbin" xcodebuild \
+  -project ShopList.xcodeproj -scheme ShopList -configuration Debug \
+  -destination 'generic/platform=iOS' -derivedDataPath /tmp/ShopListDeviceDD \
+  CODE_SIGNING_ALLOWED=NO OTHER_SWIFT_FLAGS="-Xfrontend -disable-sandbox" build
+
+# 3. 真机签名构建与覆盖安装（手机 iOS 27.3 > Xcode SDK 26.2，xcodebuild 设备枚举认不到手机，
+#    必须用 generic/platform=iOS 构建后交给 devicectl 安装；绝不卸载原 App！）
+env PATH="/usr/bin:/bin:/usr/sbin:/sbin" xcodebuild \
+  -project ShopList.xcodeproj -scheme ShopList -configuration Debug \
+  -destination 'generic/platform=iOS' -derivedDataPath /tmp/shoplist-iphone-dd \
+  OTHER_SWIFT_FLAGS="-Xfrontend -disable-sandbox" build
+
+export PATH="/usr/bin:/bin:/usr/sbin:/sbin"
+xcrun devicectl device install app --device 34C58E10-439E-575A-83D2-1F48A259EF24 \
+  /tmp/shoplist-iphone-dd/Build/Products/Debug-iphoneos/ShopList.app
+xcrun devicectl device process launch --device 34C58E10-439E-575A-83D2-1F48A259EF24 \
+  com.pengfeiliu.shoplist.dev2026
+```
+
+## 5. 完成一个任务时的交付纪律
+
+- 改 `Core/` → 必须跑 `swift test --disable-sandbox` 并补对应测试。
+- 改 iOS UI / PDFKit / Vision / FoundationModels → 必须至少跑一次 iPhone SDK 无签名 `xcodebuild` 编译（仅 `swift test` 通过**证明不了 iOS App 能编译**）。
+- 改了影响持久化或业务行为的 Swift 代码并需要真机验证 → 用上面的签名构建 + `devicectl` **覆盖安装**（不要卸载）到真机，并确认 `devicectl device info apps` 显示新版本、启动后进程存活。
+- 新增 UI 文案 → 检查三语键集完全一致并跑 `plutil -lint ShopList/*.lproj/*.strings`。
+- 如实区分“自动化已验证 / 真机已验证 / 模拟测试 / 未测”。未做的测试（如真实在线模型调用、30×3 语准确率）绝不能写成已通过。
+- 若你的改动改变了架构、用户可见行为或里程碑状态，同步更新本文件、`docs/Handoff.md` 和对应 `docs/v2/*` 的实施记录段落（不要悄悄改掉历史设计稿原文让人分不清哪个是当前方案），并在 `.workbuddy/memory/` 当天日志追加简要进度（本机记忆，不入 Git）。

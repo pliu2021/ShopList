@@ -5,6 +5,7 @@ struct Archive: FileDocument {
   static var readableContentTypes: [UTType] { [.data] }
   let bytes: Data
   init(_ book: Book) throws { bytes = try book.export() }
+  init(bytes: Data) { self.bytes = bytes }
   init(configuration: ReadConfiguration) throws {
     guard let data = configuration.file.regularFileContents else { throw ListError.corrupt }
     bytes = data
@@ -19,6 +20,9 @@ struct Backup: View {
   @State private var exporting = false
   @State private var importing = false
   @State private var candidate: Book?
+  @State private var candidateAssets: [String: Data] = [:]
+  @State private var omittedCount = 0
+  @AppStorage("backupIncludeAssets") private var includeAssets = true
   @State private var confirm = false
   @State private var clearing = false
   @State private var done = false
@@ -26,11 +30,20 @@ struct Backup: View {
     Form {
       Section {
         Text(L("sensitive"))
+        Toggle(L("receipt.includeAssetsInBackup"), isOn: $includeAssets)
         Button(L("export")) {
           do {
-            document = try Archive(model.book)
+            let encoded = try BackupArchive.encode(book: model.book) { name in
+              ReceiptAssetStore.load(name)
+            }
+            document = Archive(bytes: encoded.data)
+            omittedCount = encoded.omitted.count
             exporting = true
           } catch { model.failed = true }
+        }
+        if omittedCount > 0 {
+          Text(L("receipt.omittedAssets") + " \(omittedCount)")
+            .font(.caption).foregroundStyle(.secondary)
         }
         Button(L("restore")) { importing = true }
         Button(L("clear"), role: .destructive) { clearing = true }
@@ -53,6 +66,7 @@ struct Backup: View {
       }
       .fileImporter(isPresented: $importing, allowedContentTypes: [.data]) { result in
         candidate = nil
+        candidateAssets = [:]
         done = false
         do {
           let url = try result.get()
@@ -62,9 +76,17 @@ struct Backup: View {
             .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey,
           ])
           guard meta.isRegularFile == true, meta.isSymbolicLink != true, let size = meta.fileSize,
-            size <= Book.limit
+            size <= BackupArchive.maxBytes
           else { throw ListError.corrupt }
-          candidate = try Book.read(Data(contentsOf: url))
+          let data = try Data(contentsOf: url, options: [.mappedIfSafe])
+          if BackupArchive.isArchive(data) {
+            let decoded = try BackupArchive.decode(data)
+            candidate = decoded.book
+            candidateAssets = decoded.assets
+          } else {
+            guard data.count <= Book.limit else { throw ListError.corrupt }
+            candidate = try Book.read(data)
+          }
         } catch { model.failed = true }
       }
       .alert(L("replace"), isPresented: $confirm) {
@@ -82,14 +104,15 @@ struct Backup: View {
   }
   func summary(_ b: Book) -> String {
     L("list") + " · \(b.visible.count)  " + L("history")
-      + " · \(b.history.filter{!$0.voided}.count)"
+      + " · \(b.history.filter{!$0.voided}.count)  " + L("receipts") + " · \(b.receiptList.count)"
   }
   func apply(_ value: Book) {
-    if model.update(remember: false, { $0 = value }) {
+    do {
+      try model.restoreArchive(ArchiveContents(book: value, assets: candidateAssets))
       candidate = nil
+      candidateAssets = [:]
       document = nil
       done = true
-      UserDefaults.standard.removeObject(forKey: "filter")
-    }
+    } catch { model.failed = true }
   }
 }

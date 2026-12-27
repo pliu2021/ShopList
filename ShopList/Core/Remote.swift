@@ -141,7 +141,7 @@ struct RemoteAPI: Sendable {
     return tools
   }
 
-  private func completed(_ data: Data) throws -> JSONObject {
+  func completed(_ data: Data) throws -> JSONObject {
     if !subscription {
       guard let result = try JSONSerialization.jsonObject(with: data) as? JSONObject else {
         throw RemoteError.incomplete

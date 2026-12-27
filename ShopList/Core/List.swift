@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 
-enum ListError: Error { case invalid, stale, corrupt }
+enum ListError: Error { case invalid, stale, corrupt, duplicate, reviewRequired }
 extension String {
   var clean: String { trimmingCharacters(in: .whitespacesAndNewlines) }
   var key: String { clean.lowercased() }
@@ -56,6 +56,26 @@ struct Purchase: Codable, Identifiable, Equatable {
   var store = ""
   var lines: [Item]
   var voided = false
+  var currency: String? = nil
+  var totalMinor: Int64? = nil
+  var refundMinor: Int64? = nil
+  var receiptID: UUID? = nil
+  var evidenceIDs: [UUID]? = nil
+  var source: String? = nil
+  var netSpendMinor: Int64? {
+    guard let totalMinor else { return nil }
+    let net = totalMinor - (refundMinor ?? 0)
+    return net >= 0 ? net : nil
+  }
+  var validFinancials: Bool {
+    if let currency {
+      guard currency.range(of: "^[A-Z]{3}$", options: .regularExpression) != nil else { return false }
+    }
+    if let totalMinor, totalMinor < 0 { return false }
+    if let refundMinor, refundMinor < 0 { return false }
+    if refundMinor != nil && totalMinor == nil { return false }
+    return true
+  }
 }
 struct Book: Codable, Equatable {
   var version = 1
@@ -63,6 +83,9 @@ struct Book: Codable, Equatable {
   var history: [Purchase] = []
   var categories: [String] = []
   var inventory: [StockEvent]?
+  var receipts: [ReceiptRecord]?
+  var aliases: [ProductAlias]?
+  var orders: [OnlineOrder]?
   // Group by demand revision so corrections cannot consume a later manual edit.
   var visible: [Item] {
     var received: [UUID: Decimal] = [:]
@@ -112,7 +135,10 @@ struct Book: Codable, Equatable {
   }
   mutating func correct(_ purchase: Purchase) throws {
     guard let i = history.firstIndex(where: { $0.id == purchase.id }), !history[i].voided,
-      history[i].lines.count == purchase.lines.count
+      history[i].lines.count == purchase.lines.count, purchase.store.count <= 256,
+      abs(purchase.date.timeIntervalSince1970) < 1e11, purchase.zone.count <= 64,
+      purchase.validFinancials, purchase.receiptID == history[i].receiptID,
+      purchase.source == history[i].source, purchase.evidenceIDs == history[i].evidenceIDs
     else { throw ListError.stale }
     for (old, new) in zip(history[i].lines, purchase.lines) {
       var copy = old
@@ -161,6 +187,8 @@ struct Book: Codable, Equatable {
     for item in items {
       if let check = item.check, !checks.insert(check).inserted { throw ListError.corrupt }
     }
+    for p in history { guard p.validFinancials else { throw ListError.corrupt } }
+    try validateExtensions()
   }
   static let limit = 32 * 1024 * 1024
   func export() throws -> Data {
