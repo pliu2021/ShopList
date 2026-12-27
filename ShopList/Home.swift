@@ -97,10 +97,101 @@ enum Panel: Identifiable {
   case history, share, backup, categories, assistant, receipts, orders, insights, plans, privacy
   var id: String { String(describing: self) }
 }
+// A single, adjustable two-position control instead of UISegmentedControl's
+// text-only buttons. The native SwiftUI capsule follows the finger continuously.
+private enum HomeSection: Hashable {
+  case shoppingList, inventory
+
+  var title: String { L(self == .shoppingList ? "list" : "stock.title") }
+  var icon: String { self == .shoppingList ? "list.bullet" : "shippingbox" }
+}
+
+private struct HomeSectionSlider: View {
+  @Binding var selection: HomeSection
+  @GestureState private var translation: CGFloat? = nil
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  var body: some View {
+    GeometryReader { geometry in
+      let inset: CGFloat = 3
+      let available = max(0, geometry.size.width - inset * 2)
+      let segmentWidth = available / 2
+      let restingX = selection == .shoppingList ? CGFloat.zero : segmentWidth
+      let thumbX = min(segmentWidth, max(0, restingX + (translation ?? 0)))
+      ZStack(alignment: .leading) {
+        Capsule().fill(Color(uiColor: .tertiarySystemFill))
+        Capsule()
+          .fill(Color(uiColor: .systemBackground))
+          .shadow(color: .black.opacity(0.13), radius: 2, x: 0, y: 1)
+          .frame(width: segmentWidth, height: geometry.size.height - inset * 2)
+          .offset(x: inset + thumbX)
+        HStack(spacing: 0) {
+          sectionLabel(.shoppingList)
+          sectionLabel(.inventory)
+        }
+        .padding(.horizontal, inset)
+      }
+      .contentShape(Capsule())
+      .gesture(
+        DragGesture(minimumDistance: 0)
+          .updating($translation) { value, state, transaction in
+            transaction.animation = nil
+            transaction.disablesAnimations = true
+            state = value.translation.width
+          }
+          .onEnded { value in
+            let dx = value.translation.width, dy = value.translation.height
+            let next: HomeSection
+            if abs(dx) < 8 && abs(dy) < 8 {
+              next = value.location.x < geometry.size.width / 2 ? .shoppingList : .inventory
+            } else if abs(dx) >= abs(dy) {
+              let projected = restingX + value.predictedEndTranslation.width
+              next = projected >= segmentWidth / 2 ? .inventory : .shoppingList
+            } else {
+              next = selection
+            }
+            withAnimation(reduceMotion ? nil : .snappy(duration: 0.24)) {
+              selection = next
+            }
+          }
+      )
+      .animation(translation == nil && !reduceMotion ? .snappy(duration: 0.24) : nil, value: thumbX)
+    }
+    .frame(width: 246, height: 40)
+    .sensoryFeedback(.selection, trigger: selection)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(Text(L("stock.sections")))
+    .accessibilityValue(Text(selection.title))
+    .accessibilityAdjustableAction { direction in
+      switch direction {
+      case .increment: selection = .inventory
+      case .decrement: selection = .shoppingList
+      @unknown default: break
+      }
+    }
+    .accessibilityAction(named: Text(HomeSection.shoppingList.title)) { selection = .shoppingList }
+    .accessibilityAction(named: Text(HomeSection.inventory.title)) { selection = .inventory }
+    .accessibilityIdentifier("home.sections")
+  }
+
+  private func sectionLabel(_ section: HomeSection) -> some View {
+    HStack(spacing: 5) {
+      Image(systemName: section.icon)
+        .font(.subheadline.weight(.semibold))
+        .accessibilityHidden(true)
+      Text(section.title)
+        .font(.footnote.weight(.semibold))
+        .lineLimit(1)
+        .minimumScaleFactor(0.68)
+    }
+    .foregroundStyle(selection == section ? Color.primary : Color.secondary)
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+  }
+}
+
 struct Home: View {
   @Bindable var model: Model
   @State private var panel: Panel?
-  private enum HomeSection: Hashable { case shoppingList, inventory }
   @State private var section: HomeSection = .shoppingList
   @State private var inventoryCache = InventoryEstimateCache()
   @State private var reminders = ReminderCoordinator.shared
@@ -175,13 +266,7 @@ struct Home: View {
       .accessibilityIdentifier("home.menu")
     }
     ToolbarItem(placement: .principal) {
-      Picker(L("stock.sections"), selection: $section) {
-        Text(L("list")).tag(HomeSection.shoppingList)
-        Text(L("stock.title")).tag(HomeSection.inventory)
-      }
-      .pickerStyle(.segmented)
-      .frame(maxWidth: 280)
-      .accessibilityIdentifier("home.sections")
+      HomeSectionSlider(selection: $section)
     }
   }
 
@@ -329,7 +414,7 @@ struct Home: View {
     .accessibilityHidden(!menuOpen)
   }
   var listWithCheckout: some View {
-    listContent.toolbar { controls }
+    listContent
       .safeAreaInset(edge: .bottom) {
         VStack(spacing: 10) {
           if !basket.isEmpty {
@@ -382,8 +467,9 @@ struct Home: View {
     NavigationStack {
       Group {
         if section == .shoppingList { listWithCheckout }
-        else { InventoryView(model: model, cache: inventoryCache).toolbar { controls } }
+        else { InventoryView(model: model, cache: inventoryCache) }
       }
+        .toolbar { controls }
         .onChange(of: scenePhase) { _, phase in
           if phase == .active {
             Task { await reminders.sync() }

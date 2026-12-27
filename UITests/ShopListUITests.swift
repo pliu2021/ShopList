@@ -109,7 +109,7 @@ final class ShopListUITests: XCTestCase {
     let menu = app.buttons["home.menu"]
     XCTAssertTrue(menu.waitForExistence(timeout: 20))
     XCTAssertFalse(app.buttons["home.store"].exists)
-    XCTAssertTrue(app.segmentedControls["home.sections"].exists)
+    XCTAssertTrue(app.descendants(matching: .any)["home.sections"].firstMatch.exists)
     menu.tap()
     let title = app.staticTexts["menu.title"]
     XCTAssertTrue(title.waitForExistence(timeout: 10))
@@ -154,10 +154,12 @@ final class ShopListUITests: XCTestCase {
     app.launchEnvironment["SHOPLIST_UI_TEST_INVENTORY"] = "1"
     app.launchArguments += ["-provider", "apple", "-classify", "NO", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
     app.launch()
-    let picker = app.segmentedControls["home.sections"]
+    let picker = app.descendants(matching: .any)["home.sections"].firstMatch
     XCTAssertTrue(picker.waitForExistence(timeout: 20))
-    let inventory = picker.buttons["Inventory"]
-    inventory.tap()
+    let left = picker.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5))
+    let right = picker.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5))
+    // Move the thumb itself, not just tap the destination.
+    left.press(forDuration: 0.1, thenDragTo: right)
     let row = app.descendants(matching: .any)["stock.row.Milk"].firstMatch
     XCTAssertTrue(row.waitForExistence(timeout: 10))
     let estimated = NSPredicate(format: "label CONTAINS %@", "AI estimate")
@@ -166,7 +168,7 @@ final class ShopListUITests: XCTestCase {
     XCTAssertFalse(app.buttons["stock.add"].exists)
     XCTAssertFalse(app.buttons["home.keyboard"].exists)
     let attachment = XCTAttachment(screenshot: app.screenshot())
-    attachment.name = "Native inventory segment with mocked AI estimate and progress"
+    attachment.name = "Draggable icon slider with mocked AI estimate and progress"
     attachment.lifetime = .keepAlways
     add(attachment)
     row.swipeLeft()
@@ -176,10 +178,10 @@ final class ShopListUITests: XCTestCase {
     app.terminate()
     app.launch()
     XCTAssertTrue(picker.waitForExistence(timeout: 15))
-    inventory.tap()
+    right.tap()
     XCTAssertTrue(row.waitForExistence(timeout: 10))
     XCTAssertTrue(row.label.contains("Confirmed empty"))
-    picker.buttons["Shopping list"].tap()
+    right.press(forDuration: 0.1, thenDragTo: left)
     XCTAssertTrue(app.buttons["home.keyboard"].waitForExistence(timeout: 10))
     XCTAssertFalse(app.buttons["home.item.Milk"].exists)
     app.terminate()
