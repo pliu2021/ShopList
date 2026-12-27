@@ -149,7 +149,6 @@ struct Home: View {
     .animation(motion, value: rows)
     .animation(motion, value: completed)
     .sensoryFeedback(.selection, trigger: basket.count) { _, _ in completed == nil }
-    .navigationTitle(L("list"))
     .navigationBarTitleDisplayMode(.inline)
   }
   @ToolbarContentBuilder var controls: some ToolbarContent {
@@ -161,17 +160,6 @@ struct Home: View {
         Label(L("menu"), systemImage: "line.3.horizontal").labelStyle(.iconOnly)
       }
       .accessibilityIdentifier("home.menu")
-    }
-    ToolbarItem(placement: .topBarTrailing) {
-      Menu {
-        Button(L("all")) { filter = "" }
-        ForEach(stores, id: \.self) { s in Button(s) { filter = s } }
-      } label: {
-        Label(active.isEmpty ? L("all") : active, systemImage: "storefront")
-          .lineLimit(1)
-      }
-      .accessibilityLabel(L("store") + ": " + (active.isEmpty ? L("all") : active))
-      .accessibilityIdentifier("home.store")
     }
   }
 
@@ -229,6 +217,22 @@ struct Home: View {
   private var menuItems: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 2) {
+        // Keep store filtering available without an accessory on the home bar.
+        Menu {
+          Button(L("all")) { filter = ""; closeMenu() }
+          ForEach(stores, id: \.self) { s in
+            Button(s) { filter = s; closeMenu() }
+          }
+        } label: {
+          Label(active.isEmpty ? L("all") : active, systemImage: "storefront")
+            .font(.body)
+            .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(L("store") + ": " + (active.isEmpty ? L("all") : active))
+        .accessibilityIdentifier("menu.store")
+        Divider().padding(.bottom, 4)
         if let previous = model.undo {
           menuAction("undo", icon: "arrow.uturn.backward", id: "undo") {
             completed = nil
@@ -268,23 +272,13 @@ struct Home: View {
           .onTapGesture { closeMenu() }
           .accessibilityHidden(true)
         VStack(spacing: 12) {
-          HStack {
-            Text("ShopList").font(.title2.weight(.semibold))
-            Spacer()
-            Button {
-              closeMenu()
-            } label: {
-              Image(systemName: "xmark")
-                .font(.body.weight(.semibold))
-                .frame(width: 42, height: 42)
-            }
-            .buttonStyle(.glass)
-            .buttonBorderShape(.circle)
-            .accessibilityLabel(L("close"))
-            .accessibilityIdentifier("menu.close")
-          }
-          .padding(.horizontal, 22)
-          .padding(.top, 14)
+          Text(L("list"))
+            .font(.title2.weight(.semibold))
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("menu.title")
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 22)
+            .padding(.top, 14)
           menuItems
         }
         .frame(width: width, height: geometry.size.height, alignment: .topLeading)
@@ -297,7 +291,11 @@ struct Home: View {
         }
         // The entire solid drawer moves as one surface; no material or blur.
         .offset(x: openDistance - width)
+        .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
+        // The standard VoiceOver two-finger scrub dismisses the drawer
+        // without needing a visible close control.
+        .accessibilityAction(.escape) { closeMenu() }
       }
     }
     .allowsHitTesting(menuOpen)

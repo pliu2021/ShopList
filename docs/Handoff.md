@@ -1,15 +1,19 @@
 # ShopList 跨 Agent 交接文档（当前进展 · 实际方案 vs 设计文档）
 
 > **最后更新**：2026-12-27（GMT+1）
-> **对应版本**：`MARKETING_VERSION = 0.8`，`CURRENT_PROJECT_VERSION = 16`（独立候选；云端验证待 CI；用户已下载 Build 15 并提供实机反馈）
+> **对应版本**：`MARKETING_VERSION = 0.8`，`CURRENT_PROJECT_VERSION = 17`（独立候选；云端验证待 CI；用户已接收 Build 16 并提出新 UI 要求）
 > **Git 状态更新**：用户授权在 `m3-finalize` 独立分支继续 M3–M6，未合并 main。接手后检查实际 Git 状态，不要 `git checkout --` / `git reset --hard`。
-> **最新证据与真机验收**：[ReleaseAcceptance.md](ReleaseAcceptance.md)。下方过往 Build 4–11 的历史段落和未实现项保留用于追溯，若与 Build 16 当前代码/最新发布记录冲突以后者为准。
+> **最新证据与真机验收**：[ReleaseAcceptance.md](ReleaseAcceptance.md)。下方过往 Build 4–11 的历史段落和未实现项保留用于追溯，若与 Build 17 当前代码/最新发布记录冲突以后者为准。
 > **本文用途**：给任何接手本仓库的 agent（Codex / Claude Code / WorkBuddy / 人类开发者）提供**以代码实测为准**的现状基线，防止被早期“纯离线、多表 SwiftData、OCR+规则为主”的设计稿带偏。
 > 根目录 `AGENTS.md` 是快速入口规则，本文是完整细节。两者均受 Git 跟踪；`.workbuddy/memory/` 被 `.gitignore` 忽略，只对本机当前工作区有效。
 
 ---
 
-## 0.8 Build 16 输入文本位置微调（2026-12-27）
+## 0.8 Build 17 首页与菜单简化（2026-12-27）
+
+按用户要求移除首页导航栏「购物清单」标题及右上角商店筛选；标题仅在左侧抽屉显示，并复用现有 `list` 三语本地化（中文「购物清单」、English “Shopping list”、français « Liste de courses »）。抽屉不再有可见关闭按钮；反向滑动、点击外部遮罩和 VoiceOver 标准 Escape 手势仍可关闭。原商店筛选迁入抽屉，选择后关闭菜单返回清单，保留原筛选状态和功能。Build 16 输入位置、清单、相机、收据流程均未改。UI 回归覆盖首页标题/商店按钮缺失、抽屉标题/无关闭按钮、抽屉选择全部商店、遮罩点击及双向拖动；真机需验证三语及 VoiceOver Escape。以 Build 17 CI 证据为准，不调用在线模型。
+
+## 历史：0.8 Build 16 输入文本位置微调（2026-12-27）
 
 用户实机检查 Build 15 后要求将语音实时文字和键盘输入文字下移至完全模糊区域。`Home` 基于键盘调整后的可用高度计算材质高度（仍约 75%）及 45% 渐变的结束点，`QuickEntry` 仅在实时输入分支增加对应顶部间距；确认预览、底部按钮、语音无键盘、键盘聚焦、清单、相机和票据识别均保持不变。长文字仍在原滚动容器内，不调用用户在线视觉模型。签名及回归结果以 Build 16 CI 实际证据为准，真机验收须检查短句、多行、键盘弹起及语音无键盘时文字均位于完全模糊区，底部按钮可用。
 

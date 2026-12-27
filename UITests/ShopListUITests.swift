@@ -108,30 +108,43 @@ final class ShopListUITests: XCTestCase {
     app.launch()
     let menu = app.buttons["home.menu"]
     XCTAssertTrue(menu.waitForExistence(timeout: 20))
-    XCTAssertTrue(app.buttons["home.store"].exists)
+    XCTAssertFalse(app.buttons["home.store"].exists)
+    XCTAssertFalse(app.navigationBars.staticTexts["Shopping list"].exists)
     menu.tap()
-    let close = app.buttons["menu.close"]
-    XCTAssertTrue(close.waitForExistence(timeout: 10))
+    let title = app.staticTexts["menu.title"]
+    XCTAssertTrue(title.waitForExistence(timeout: 10))
+    XCTAssertEqual(title.label, "Shopping list")
+    XCTAssertFalse(app.buttons["menu.close"].exists)
+    XCTAssertTrue(app.buttons["menu.store"].exists)
     XCTAssertTrue(app.buttons["menu.receipts"].exists)
     XCTAssertTrue(app.buttons["menu.orders"].exists)
     XCTAssertTrue(app.buttons["menu.history"].exists)
-    // The drawer can also be opened with a deliberate leading horizontal drag.
-    close.tap()
+    // Store filtering is still directly accessible inside the drawer.
+    app.buttons["menu.store"].tap()
+    let allStores = app.buttons["All stores"].firstMatch
+    XCTAssertTrue(allStores.waitForExistence(timeout: 5))
+    allStores.tap()
     XCTAssertTrue(menu.waitForExistence(timeout: 10))
+    // Tap the scrim outside the drawer to dismiss, instead of an x button.
+    menu.tap()
+    XCTAssertTrue(title.waitForExistence(timeout: 10))
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.55)).tap()
+    XCTAssertTrue(menu.waitForExistence(timeout: 10))
+    // The drawer can also be opened with a deliberate leading horizontal drag.
     let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.09, dy: 0.46))
     let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.76, dy: 0.46))
     start.press(forDuration: 0.1, thenDragTo: end)
-    XCTAssertTrue(close.waitForExistence(timeout: 10))
+    XCTAssertTrue(title.waitForExistence(timeout: 10))
     let attachment = XCTAttachment(screenshot: app.screenshot())
-    attachment.name = "Solid native side menu"
+    attachment.name = "Localized drawer title and store filter without close button"
     attachment.lifetime = .keepAlways
     add(attachment)
-    // Close with an opposite swipe, not only the accessible close button.
+    // Close with an opposite swipe, not a close button.
     let closeStart = app.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.46))
     let closeEnd = app.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.46))
     closeStart.press(forDuration: 0.1, thenDragTo: closeEnd)
-    XCTAssertTrue(app.buttons["home.store"].waitForExistence(timeout: 10))
-    XCTAssertFalse(close.exists)
+    XCTAssertTrue(menu.waitForExistence(timeout: 10))
+    XCTAssertFalse(title.exists)
     app.terminate()
   }
 
