@@ -532,3 +532,7 @@
 "release.deviceTitle" = "Autorisations et signature";
 "release.permissions" = "Les autorisations sont demandées lors de l’utilisation de la fonction. Saisie et fichiers restent disponibles en cas de refus. La localisation sert aux rappels locaux et n’est pas envoyée aux modèles.";
 "release.signature" = "La signature de développement personnelle expire périodiquement. Renouvelez le profil et installez par-dessus l’app existante, sans la désinstaller pour conserver les données.";
+
+"language" = "Langue de dictée";
+
+"receipt.chooseSource" = "Importer";

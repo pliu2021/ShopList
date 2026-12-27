@@ -39,8 +39,18 @@ func moneyText(_ minor: Int64?, currency: String) -> String {
 
 struct ReceiptCenterView: View {
   @Bindable var model: Model
+  var cameraFirst = false
   @Environment(\.dismiss) private var dismiss
 
+  // All sources share the existing receipt import pipeline. Alternate pickers
+  // open only after the camera cover has finished dismissing.
+  private enum CameraExit {
+    case scan([UIImage]), photos, files, cancel, failure(String)
+  }
+  @State private var cameraExit: CameraExit?
+  @State private var initialCameraOpened = false
+  @State private var openingCamera = false
+  @State private var showPhotos = false
   @State private var mode: ReceiptImportMode = .current
   @State private var mergeImages = false
   @State private var modeExplicitlyChosen = false
@@ -105,11 +115,11 @@ struct ReceiptCenterView: View {
         ) {
           Label(L("receipt.importPhotos"), systemImage: "photo.on.rectangle")
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-        }
+        }.accessibilityIdentifier("receipt.photos")
         Button { showFiles = true } label: {
           Label(L("receipt.importFiles"), systemImage: "folder")
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-        }
+        }.accessibilityIdentifier("receipt.files")
         Button { showPaste = true } label: {
           Label(L("receipt.pasteText"), systemImage: "text.clipboard")
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -198,6 +208,17 @@ struct ReceiptCenterView: View {
       }
     }
     .navigationTitle(L("receipts")).navigationBarTitleDisplayMode(.inline)
+    .overlay {
+      if cameraFirst && (!initialCameraOpened || openingCamera) {
+        ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+          .background(Color(uiColor: .systemBackground))
+      }
+    }
+    .task {
+      guard cameraFirst, !initialCameraOpened else { return }
+      initialCameraOpened = true
+      openScanner()
+    }
     .onAppear {
       if !busy { ReceiptAssetStore.pruneOrphans(referenced: Set(model.book.receiptList.map(\.assetName))) }
     }
@@ -237,31 +258,53 @@ struct ReceiptCenterView: View {
       case .failure: banner = L("receipt.error.format")
       }
     }
-    .fullScreenCover(isPresented: $showScanner) {
-      NavigationStack {
+    .photosPicker(isPresented: $showPhotos, selection: $photoItems,
+      maxSelectionCount: ReceiptLimits.maxImages, matching: .images)
+    .fullScreenCover(isPresented: $showScanner, onDismiss: cameraDidDismiss) {
+      // Keep native scanning, crop correction and multi-page capture. The
+      // compact source button lives above the scanner without covering its
+      // own capture, flash or cancellation controls.
+      VStack(spacing: 0) {
+        HStack {
+          Spacer()
+          Menu {
+            Button(L("receipt.importPhotos"), systemImage: "photo.on.rectangle") {
+              cameraExit = .photos
+              showScanner = false
+            }.accessibilityIdentifier("receipt.cameraPhotos")
+            Button(L("receipt.importFiles"), systemImage: "folder") {
+              cameraExit = .files
+              showScanner = false
+            }.accessibilityIdentifier("receipt.cameraFiles")
+          } label: {
+            Label(L("receipt.chooseSource"), systemImage: "photo.on.rectangle")
+              .font(.subheadline.weight(.medium))
+              .padding(.horizontal, 12).frame(minHeight: 44)
+          }
+          .buttonStyle(.glass)
+          .accessibilityIdentifier("receipt.cameraSources")
+          Spacer()
+        }
+        .padding(.vertical, 4)
+        .background(.black)
+        .environment(\.colorScheme, .dark)
         DocumentScannerView(
           onComplete: { images in
+            cameraExit = .scan(images)
             showScanner = false
-            let chosenMode = mode
-            runImport {
-              let bundle = try await ReceiptMedia.prepareScannedPages(images: images)
-              var r = BatchReport()
-              let notice = await processBundles([bundle], mode: chosenMode, into: &r)
-              report = r
-              openResult(r, notice: notice)
-            }
           },
-          onCancel: { showScanner = false },
-          onError: { error in
+          onCancel: {
+            cameraExit = .cancel
             showScanner = false
-            banner = describeReceiptError(error)
+          },
+          onError: { error in
+            cameraExit = .failure(describeReceiptError(error))
+            showScanner = false
           })
-          .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-              Button(L("cancel")) { showScanner = false }
-            }
-          }
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
       }
+      .background(.black)
+      .preferredColorScheme(.dark)
     }
     .sheet(item: $reviewTarget) { target in
       ReceiptReviewView(model: model, receiptID: target.id, initialNotice: reviewNotice)
@@ -303,9 +346,35 @@ struct ReceiptCenterView: View {
       banner = L("receipt.error.noCamera")
       return
     }
+    openingCamera = true
     Task {
       let allowed = await ReceiptCameraAccess.requestPermission()
+      openingCamera = false
       if allowed { showScanner = true } else { banner = L("receipt.error.cameraDenied") }
+    }
+  }
+
+  private func cameraDidDismiss() {
+    let exit = cameraExit
+    cameraExit = nil
+    switch exit {
+    case .scan(let images):
+      let chosenMode = mode
+      runImport {
+        let bundle = try await ReceiptMedia.prepareScannedPages(images: images)
+        var r = BatchReport()
+        let notice = await processBundles([bundle], mode: chosenMode, into: &r)
+        report = r
+        openResult(r, notice: notice)
+      }
+    case .photos:
+      showPhotos = true
+    case .files:
+      showFiles = true
+    case .failure(let message):
+      banner = message
+    case .cancel, nil:
+      if cameraFirst { dismiss() }
     }
   }
 

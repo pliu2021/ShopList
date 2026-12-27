@@ -97,14 +97,11 @@ struct Home: View {
   }
   @State private var inputMode: InputMode?
   @State private var completed: UUID?
-  @State private var suggestions: [PurchasePrediction] = []
-  @State private var forecastDay = ShoppingDay(Date(), zone: .current)
+  @State private var captureReceipt = false
   @Environment(\.scenePhase) private var scenePhase
-  private struct ForecastKey: Equatable { let book: Book; let day: ShoppingDay }
   @Environment(\.accessibilityReduceMotion) private var reduce
   var motion: Animation? { reduce ? nil : .snappy(duration: 0.36) }
 
-  @State private var expanded = true
   @AppStorage("filter") private var filter = ""
   var rows: [Item] { model.rows }
   var stores: [String] { Set(rows.map(\.store).filter { !$0.isEmpty }).sorted() }
@@ -116,78 +113,41 @@ struct Home: View {
     }
   }
   var basket: [Item] { model.book.cart(at: active) }
-  var other: [Item] {
-    let store = active
-    return rows.filter {
-      !store.isEmpty && !$0.store.isEmpty && $0.store != store
-    }
+  // Keep the user's category ordering, but remove section headings and disclosure groups.
+  // Items for another store remain available through the All filter.
+  var visibleRows: [Item] {
+    let order = model.book.categories + [""]
+    let sorted = order.flatMap { category in pending.filter { $0.category == category } }
+    let ungrouped = pending.filter { !order.contains($0.category) }
+    return sorted + ungrouped + basket
   }
   var listContent: some View {
     List {
-      ForEach(model.book.categories + [""], id: \.self) { c in
-        let group = pending.filter { $0.category == c }
-        if !group.isEmpty { Section(c.isEmpty ? L("general") : c) { ForEach(group) { row($0) } } }
-      }
-      if !other.isEmpty {
-        DisclosureGroup(L("other") + " · \(other.count)") { ForEach(other) { row($0) } }
-      }
-      if !basket.isEmpty {
-        DisclosureGroup(L("basket") + " · \(basket.count)", isExpanded: $expanded) {
-          ForEach(basket) { row($0) }
-        }
-      }
-      if !suggestions.isEmpty {
-        Section(L("insights.due")) {
-          ForEach(suggestions.prefix(4)) { prediction in
-            HStack {
-              Button { panel = .insights } label: {
-                VStack(alignment: .leading, spacing: 4) {
-                  Text(prediction.name).foregroundStyle(.primary)
-                  Text(L("insights.reason." + prediction.reason.rawValue)).font(.caption).foregroundStyle(.secondary)
-                }
-              }.buttonStyle(.borderless)
-              Spacer()
-              Button {
-                model.update { book in
-                  guard !book.visible.contains(where: {
-                    ShoppingPrediction.identity($0.name, store: $0.store, aliases: book.aliasList)?.key == prediction.key
-                  }) else { return }
-                  try book.save(Item(name: prediction.name, category: prediction.category, store: prediction.store))
-                }
-              } label: { Image(systemName: "plus.circle").font(.title3) }
-                .buttonStyle(.borderless).accessibilityLabel(L("insights.add") + " " + prediction.name)
-            }
+      ForEach(visibleRows) { item in
+        row(item)
+          .listRowInsets(EdgeInsets(top: 0, leading: 22, bottom: 0, trailing: 22))
+          .listRowSeparator(.hidden)
+          .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            Button { panel = .edit(item) } label: { Label(L("edit"), systemImage: "pencil") }
+              .tint(.teal)
           }
-          Button { panel = .insights } label: { Label(L("insights.title"), systemImage: "lightbulb") }
-        }
-      } else if !rows.isEmpty {
-        Button { panel = .insights } label: { Label(L("insights.title"), systemImage: "lightbulb") }
-      }
-      let transitLines = model.book.orderList.flatMap(\.inTransitLines)
-      if !transitLines.isEmpty {
-        Section(L("inTransit")) {
-          Button { panel = .orders } label: {
-            VStack(alignment: .leading, spacing: 4) {
-              Text(L("order.openOrders") + " · \(transitLines.count)")
-                .font(.subheadline).foregroundStyle(.primary)
-              ForEach(transitLines.prefix(3), id: \.line.id) { p in
-                Text("\(p.line.name) · \(L("order.inTransitShort")) \(p.inTransit.description) \(p.line.unit)")
-                  .font(.caption).foregroundStyle(.secondary)
-              }
-            }.frame(maxWidth: .infinity, alignment: .leading)
+          .contextMenu {
+            Button(L("edit"), systemImage: "pencil") { panel = .edit(item) }
           }
-        }
       }
     }
+    .listStyle(.plain)
     .overlay {
-      if rows.isEmpty && suggestions.isEmpty && model.book.orderList.allSatisfy({ $0.inTransitLines.isEmpty }) && completed == nil {
-        ContentUnavailableView(L("empty"), systemImage: "basket", description: Text(L("hint")))
+      if visibleRows.isEmpty && completed == nil {
+        Text(L("empty")).font(.title3).foregroundStyle(.secondary)
+          .allowsHitTesting(false)
       }
     }
     .animation(motion, value: rows)
     .animation(motion, value: completed)
     .sensoryFeedback(.selection, trigger: basket.count) { _, _ in completed == nil }
     .navigationTitle(L("list"))
+    .navigationBarTitleDisplayMode(.inline)
   }
   @ToolbarContentBuilder var controls: some ToolbarContent {
 
@@ -196,9 +156,11 @@ struct Home: View {
         Button(L("all")) { filter = "" }
         ForEach(stores, id: \.self) { s in Button(s) { filter = s } }
       } label: {
-        Label(active.isEmpty ? L("all") : active, systemImage: "storefront").labelStyle(
-          .titleAndIcon
-        ).lineLimit(1)
+        if active.isEmpty {
+          Label(L("all"), systemImage: "storefront").labelStyle(.iconOnly)
+        } else {
+          Label(active, systemImage: "storefront").lineLimit(1)
+        }
       }
     }
     ToolbarItemGroup(placement: .topBarTrailing) {
@@ -237,15 +199,15 @@ struct Home: View {
           }
           HStack(spacing: 12) {
             Button {
-              panel = .receipts
+              captureReceipt = true
             } label: {
               Image(systemName: "doc.viewfinder").font(.title3).frame(width: 34, height: 34)
-            }.buttonStyle(.glass).buttonBorderShape(.circle).accessibilityLabel(L("receipts"))
+            }.buttonStyle(.glass).buttonBorderShape(.circle).accessibilityLabel(L("receipt.import")).accessibilityIdentifier("home.receiptCapture")
             Button {
               inputMode = .voice
             } label: {
               Image(systemName: "mic.fill").font(.title2).frame(width: 44, height: 44)
-            }.buttonStyle(.glassProminent).buttonBorderShape(.circle).accessibilityLabel(L("voice"))
+            }.buttonStyle(.glassProminent).buttonBorderShape(.circle).accessibilityLabel(L("voice")).accessibilityIdentifier("home.voice")
             Button {
               inputMode = .keyboard
             } label: {
@@ -279,17 +241,8 @@ struct Home: View {
   var body: some View {
     NavigationStack {
       listWithCheckout
-        .task(id: ForecastKey(book: model.book, day: forecastDay)) {
-          let snapshot = model.book
-          let calculated = await Task.detached(priority: .utility) {
-            ShoppingPrediction.predictions(in: snapshot).filter(\.due)
-          }.value
-          guard !Task.isCancelled, snapshot == model.book else { return }
-          suggestions = calculated
-        }
         .onChange(of: scenePhase) { _, phase in
           if phase == .active {
-            forecastDay = ShoppingDay(Date(), zone: .current)
             Task { await reminders.sync() }
           }
         }
@@ -301,8 +254,15 @@ struct Home: View {
           }
           reminders.openedPlan = nil
         }
-        .sheet(item: $inputMode) { mode in
-          QuickEntry(model: model, store: active, voiceFirst: mode == .voice)
+        .fullScreenCover(isPresented: $captureReceipt) {
+          NavigationStack {
+            ReceiptCenterView(model: model, cameraFirst: true)
+              .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                  Button(L("close")) { captureReceipt = false }
+                }
+              }
+          }
         }
         .alert(
           L("error"),
@@ -337,6 +297,33 @@ struct Home: View {
           }
         }
     }
+    .accessibilityHidden(inputMode != nil)
+    .allowsHitTesting(inputMode == nil)
+    .overlay(alignment: .bottom) {
+      if let mode = inputMode {
+        GeometryReader { geometry in
+          VStack(spacing: 0) {
+            Color.clear.contentShape(Rectangle()).onTapGesture {
+              withAnimation(motion) { inputMode = nil }
+            }.accessibilityHidden(true)
+            QuickEntry(model: model, store: active, voiceFirst: mode == .voice) {
+              withAnimation(motion) { inputMode = nil }
+            }
+            .frame(height: min(geometry.size.height, max(225, geometry.size.height * 0.53)))
+            .frame(maxWidth: .infinity)
+            .background {
+              RoundedRectangle(cornerRadius: 30, style: .continuous)
+                .fill(.regularMaterial)
+                .ignoresSafeArea(edges: .bottom)
+            }
+            .accessibilityAddTraits(.isModal)
+          }
+        }
+        .transition(reduce ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+        .zIndex(2)
+      }
+    }
+    .animation(motion, value: inputMode)
   }
   func checkout() {
     let lines = basket
@@ -345,39 +332,38 @@ struct Home: View {
     if model.update({ try $0.checkout(sale) }) { completed = sale.id }
   }
   func row(_ item: Item) -> some View {
-    HStack {
-      Button {
-        model.update { book in
-          guard let i = book.items.firstIndex(where: { $0.id == item.id }) else {
-            throw ListError.stale
-          }
-          book.items[i].check = item.check == nil ? UUID() : nil
+    Button {
+      model.update { book in
+        guard let i = book.items.firstIndex(where: { $0.id == item.id }) else {
+          throw ListError.stale
         }
-      } label: {
-        HStack {
-          Image(systemName: item.check == nil ? "circle" : "checkmark.circle.fill").foregroundStyle(
-            .teal)
-          VStack(alignment: .leading) {
-            Text(item.summary).font(.body).strikethrough(item.check != nil)
-            let detail = [item.brand, item.store, item.note].filter { !$0.isEmpty }.joined(
-              separator: " · ")
-            if let covered = model.transit[item.id] {
-              Text(L("decision.covered") + " " + covered.description + " " + item.unit)
-                .font(.caption).foregroundStyle(.secondary)
-            }
-            if !detail.isEmpty {
-              Text(detail).font(.footnote).foregroundStyle(.secondary)
-            }
-          }
-        }.frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-          .contentShape(Rectangle())
-      }.buttonStyle(.plain).accessibilityValue(L(item.check == nil ? "pending" : "basket"))
-        .accessibilityIdentifier("home.item." + item.name)
-      Button {
-        panel = .edit(item)
-      } label: {
-        Image(systemName: "info.circle").foregroundStyle(.secondary).frame(width: 44, height: 44)
-      }.buttonStyle(.borderless).accessibilityLabel(L("edit") + " " + item.name)
+        book.items[i].check = item.check == nil ? UUID() : nil
+      }
+    } label: {
+      HStack(spacing: 16) {
+        Image(systemName: item.check == nil ? "circle" : "checkmark.circle.fill")
+          .font(.title2.weight(.light))
+          .foregroundStyle(item.check == nil ? Color.secondary : Color.teal)
+          .accessibilityHidden(true)
+        Text(item.summary)
+          .font(.title2)
+          .foregroundStyle(item.check == nil ? Color.primary : Color.secondary)
+          .strikethrough(item.check != nil)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .fixedSize(horizontal: false, vertical: true)
+        if let covered = model.transit[item.id] {
+          Image(systemName: "shippingbox")
+            .font(.body).foregroundStyle(.secondary)
+            .accessibilityLabel(L("decision.covered") + " " + covered.description + " " + item.unit)
+        }
+      }
+      .padding(.vertical, 11)
+      .frame(minHeight: 55, alignment: .leading)
+      .contentShape(Rectangle())
     }
+    .buttonStyle(.plain)
+    .accessibilityValue(L(item.check == nil ? "pending" : "basket"))
+    .accessibilityAction(named: Text(L("edit"))) { panel = .edit(item) }
+    .accessibilityIdentifier("home.item." + item.name)
   }
 }

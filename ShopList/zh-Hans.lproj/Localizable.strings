@@ -532,3 +532,7 @@
 "release.deviceTitle" = "设备权限与签名";
 "release.permissions" = "相机、语音、定位、通知仅在相应功能使用时申请；拒绝后可手动输入或导入文件。定位用于本机到店通知，不发给模型。";
 "release.signature" = "个人开发者签名会定期到期；请更新描述文件并覆盖安装。不要卸载旧版本，以免丢失本机数据。";
+
+"language" = "听写语言";
+
+"receipt.chooseSource" = "导入";

@@ -532,3 +532,7 @@
 "release.deviceTitle" = "Device permissions and signing";
 "release.permissions" = "Camera, speech, location and notification permissions are requested when their feature is used. Manual entry and file import remain available after denial. Location is only used for local arrival reminders, not model requests.";
 "release.signature" = "Personal development signing expires periodically. Refresh the profile and install over the existing app; do not uninstall and lose local data.";
+
+"language" = "Dictation language";
+
+"receipt.chooseSource" = "Import";
