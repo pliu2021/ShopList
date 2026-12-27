@@ -98,8 +98,11 @@ struct Home: View {
   @State private var inputMode: InputMode?
   @State private var completed: UUID?
   @State private var captureReceipt = false
+  @State private var menuOpen = false
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.accessibilityReduceMotion) private var reduce
+  @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+  @Environment(\.dynamicTypeSize) private var typeSize
   var motion: Animation? { reduce ? nil : .snappy(duration: 0.36) }
 
   @AppStorage("filter") private var filter = ""
@@ -150,41 +153,134 @@ struct Home: View {
     .navigationBarTitleDisplayMode(.inline)
   }
   @ToolbarContentBuilder var controls: some ToolbarContent {
-
     ToolbarItem(placement: .topBarLeading) {
+      // The gesture has an equivalent native button for VoiceOver and one-handed use.
+      Button {
+        showMenu()
+      } label: {
+        Label(L("menu"), systemImage: "line.3.horizontal").labelStyle(.iconOnly)
+      }
+      .accessibilityIdentifier("home.menu")
+    }
+    ToolbarItem(placement: .topBarTrailing) {
       Menu {
         Button(L("all")) { filter = "" }
         ForEach(stores, id: \.self) { s in Button(s) { filter = s } }
       } label: {
-        if active.isEmpty {
-          Label(L("all"), systemImage: "storefront").labelStyle(.iconOnly)
-        } else {
-          Label(active, systemImage: "storefront").lineLimit(1)
-        }
+        Label(active.isEmpty ? L("all") : active, systemImage: "storefront")
+          .lineLimit(1)
       }
+      .accessibilityLabel(L("store") + ": " + (active.isEmpty ? L("all") : active))
+      .accessibilityIdentifier("home.store")
     }
-    ToolbarItemGroup(placement: .topBarTrailing) {
-      Menu {
+  }
+
+  private func showMenu() {
+    guard !menuOpen, inputMode == nil, panel == nil, !captureReceipt else { return }
+    withAnimation(motion) { menuOpen = true }
+  }
+  private func closeMenu() {
+    withAnimation(motion) { menuOpen = false }
+  }
+  private var leadingMenuGesture: some Gesture {
+    // Limit activation to a deliberate leading-edge horizontal pull. Vertical
+    // scrolling, row taps, and trailing edit swipe actions retain their behavior.
+    DragGesture(minimumDistance: 24, coordinateSpace: .global)
+      .onEnded { value in
+        let dx = value.translation.width, dy = value.translation.height
+        guard value.startLocation.x < 64, dx > 84, abs(dx) > abs(dy) * 1.65 else { return }
+        showMenu()
+      }
+  }
+  private func openPanel(_ p: Panel) {
+    closeMenu()
+    panel = p
+  }
+  private func menuAction(_ key: String, icon: String, id: String,
+                          action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+      Label(L(key), systemImage: icon)
+        .font(.body)
+        .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityIdentifier("menu." + id)
+  }
+  private var menuItems: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: 2) {
         if let previous = model.undo {
-          Button(L("undo"), systemImage: "arrow.uturn.backward") {
+          menuAction("undo", icon: "arrow.uturn.backward", id: "undo") {
             completed = nil
             model.update(remember: false) { $0 = previous }
+            closeMenu()
           }
+          Divider()
         }
-        if model.undo != nil { Divider() }
-        Button(L("share"), systemImage: "square.and.arrow.up") { panel = .share }.disabled(
-          rows.isEmpty)
-        Button(L("receipts"), systemImage: "doc.viewfinder") { panel = .receipts }
-        Button(L("orders"), systemImage: "shippingbox") { panel = .orders }
-        Button(L("insights.title"), systemImage: "lightbulb") { panel = .insights }
-        Button(L("reminder.plans"), systemImage: "bell") { panel = .plans }
-        Button(L("history"), systemImage: "clock") { panel = .history }
-        Button(L("categories"), systemImage: "list.bullet") { panel = .categories }
-        Button(L("entry"), systemImage: "sparkles") { panel = .assistant }
-        Button(L("backup"), systemImage: "externaldrive") { panel = .backup }
-        Button(L("release.privacy"), systemImage: "hand.raised") { panel = .privacy }
-      } label: {
-        Label(L("menu"), systemImage: "ellipsis.circle")
+        menuAction("share", icon: "square.and.arrow.up", id: "share") { openPanel(.share) }
+          .disabled(rows.isEmpty)
+        menuAction("receipts", icon: "doc.viewfinder", id: "receipts") { openPanel(.receipts) }
+        menuAction("orders", icon: "shippingbox", id: "orders") { openPanel(.orders) }
+        menuAction("insights.title", icon: "lightbulb", id: "insights") { openPanel(.insights) }
+        menuAction("reminder.plans", icon: "bell", id: "plans") { openPanel(.plans) }
+        menuAction("history", icon: "clock", id: "history") { openPanel(.history) }
+        menuAction("categories", icon: "list.bullet", id: "categories") { openPanel(.categories) }
+        Divider().padding(.vertical, 8)
+        menuAction("entry", icon: "sparkles", id: "assistant") { openPanel(.assistant) }
+        menuAction("backup", icon: "externaldrive", id: "backup") { openPanel(.backup) }
+        menuAction("release.privacy", icon: "hand.raised", id: "privacy") { openPanel(.privacy) }
+      }
+      .padding(.horizontal, 22)
+      .padding(.bottom, 14)
+    }
+    .scrollBounceBehavior(.basedOnSize)
+  }
+  private var sideMenu: some View {
+    GeometryReader { geometry in
+      ZStack(alignment: .leading) {
+        Color.primary.opacity(0.07)
+          .ignoresSafeArea()
+          .contentShape(Rectangle())
+          .onTapGesture { closeMenu() }
+          .accessibilityHidden(true)
+        VStack(spacing: 12) {
+          HStack {
+            Text("ShopList").font(.title2.weight(.semibold))
+            Spacer()
+            Button {
+              closeMenu()
+            } label: {
+              Image(systemName: "xmark")
+                .font(.body.weight(.semibold))
+                .frame(width: 42, height: 42)
+            }
+            .buttonStyle(.glass)
+            .buttonBorderShape(.circle)
+            .accessibilityLabel(L("close"))
+            .accessibilityIdentifier("menu.close")
+          }
+          .padding(.horizontal, 22)
+          .padding(.top, 14)
+          menuItems
+        }
+        .frame(width: min(geometry.size.width * 0.84, 340), height: geometry.size.height,
+               alignment: .topLeading)
+        .background {
+          Rectangle().fill(.regularMaterial).ignoresSafeArea(edges: .vertical)
+        }
+        .overlay(alignment: .trailing) {
+          Rectangle().fill(Color.secondary.opacity(0.16)).frame(width: 0.5).ignoresSafeArea(edges: .vertical)
+            .accessibilityHidden(true)
+        }
+        .simultaneousGesture(
+          DragGesture(minimumDistance: 24, coordinateSpace: .global)
+            .onEnded { value in
+              let dx = value.translation.width, dy = value.translation.height
+              if dx < -72 && abs(dx) > abs(dy) * 1.65 { closeMenu() }
+            }
+        )
+        .accessibilityAddTraits(.isModal)
       }
     }
   }
@@ -251,6 +347,8 @@ struct Home: View {
             plan.requestID == reminders.openedRequest {
             filter = plan.store
             panel = nil
+            menuOpen = false
+            inputMode = nil
           }
           reminders.openedPlan = nil
         }
@@ -267,7 +365,7 @@ struct Home: View {
         .alert(
           L("error"),
           isPresented: Binding(
-            get: { model.failed && panel == nil && inputMode == nil }, set: { model.failed = $0 })
+            get: { model.failed && panel == nil && inputMode == nil && !menuOpen }, set: { model.failed = $0 })
         ) { Button(L("ok")) {} }
         .sheet(item: $panel) { p in
           NavigationStack {
@@ -297,8 +395,17 @@ struct Home: View {
           }
         }
     }
-    .accessibilityHidden(inputMode != nil)
-    .allowsHitTesting(inputMode == nil)
+    .simultaneousGesture(leadingMenuGesture)
+    .blur(radius: menuOpen && !reduceTransparency ? 2 : 0)
+    .accessibilityHidden(inputMode != nil || menuOpen)
+    .allowsHitTesting(inputMode == nil && !menuOpen)
+    .overlay(alignment: .leading) {
+      if menuOpen {
+        sideMenu
+          .transition(reduce ? .opacity : .move(edge: .leading).combined(with: .opacity))
+          .zIndex(1)
+      }
+    }
     .overlay(alignment: .bottom) {
       if let mode = inputMode {
         GeometryReader { geometry in
@@ -309,11 +416,20 @@ struct Home: View {
             QuickEntry(model: model, store: active, voiceFirst: mode == .voice) {
               withAnimation(motion) { inputMode = nil }
             }
-            .frame(height: min(geometry.size.height, max(225, geometry.size.height * 0.53)))
+            .frame(height: min(geometry.size.height, max(240, geometry.size.height * 0.54)))
             .frame(maxWidth: .infinity)
+            // A full-width material, softly fading at the top, leaves the list
+            // perceptible underneath. Native keyboard safe areas are respected.
             .background {
-              RoundedRectangle(cornerRadius: 30, style: .continuous)
-                .fill(.regularMaterial)
+              Rectangle()
+                .fill(.thinMaterial)
+                .mask {
+                  LinearGradient(stops: [
+                    .init(color: .clear, location: 0),
+                    .init(color: .black, location: 0.09),
+                    .init(color: .black, location: 1)
+                  ], startPoint: .top, endPoint: .bottom)
+                }
                 .ignoresSafeArea(edges: .bottom)
             }
             .accessibilityAddTraits(.isModal)
@@ -324,6 +440,7 @@ struct Home: View {
       }
     }
     .animation(motion, value: inputMode)
+    .animation(motion, value: menuOpen)
   }
   func checkout() {
     let lines = basket
@@ -345,12 +462,20 @@ struct Home: View {
           .font(.title2.weight(.light))
           .foregroundStyle(item.check == nil ? Color.secondary : Color.teal)
           .accessibilityHidden(true)
-        Text(item.summary)
-          .font(.title2)
-          .foregroundStyle(item.check == nil ? Color.primary : Color.secondary)
-          .strikethrough(item.check != nil)
+        if typeSize.isAccessibilitySize {
+          VStack(alignment: .leading, spacing: 5) {
+            itemName(item)
+            itemAmount(item)
+          }
           .frame(maxWidth: .infinity, alignment: .leading)
-          .fixedSize(horizontal: false, vertical: true)
+        } else {
+          HStack(alignment: .firstTextBaseline, spacing: 12) {
+            itemName(item)
+              .frame(maxWidth: .infinity, alignment: .leading)
+              .layoutPriority(1)
+            itemAmount(item)
+          }
+        }
         if let covered = model.transit[item.id] {
           Image(systemName: "shippingbox")
             .font(.body).foregroundStyle(.secondary)
@@ -362,8 +487,42 @@ struct Home: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .accessibilityValue(L(item.check == nil ? "pending" : "basket"))
+    .accessibilityLabel(Text(item.summary))
+    .accessibilityValue(rowAccessibilityValue(item))
     .accessibilityAction(named: Text(L("edit"))) { panel = .edit(item) }
     .accessibilityIdentifier("home.item." + item.name)
   }
+  private func itemName(_ item: Item) -> some View {
+    Text(item.name)
+      .font(.title2)
+      .foregroundStyle(item.check == nil ? Color.primary : Color.secondary)
+      .strikethrough(item.check != nil)
+      .fixedSize(horizontal: false, vertical: true)
+  }
+  @ViewBuilder private func itemAmount(_ item: Item) -> some View {
+    if !item.quantity.clean.isEmpty || !item.unit.clean.isEmpty {
+      HStack(alignment: .firstTextBaseline, spacing: 5) {
+        if !item.quantity.clean.isEmpty {
+          Text(item.quantity)
+            .font(.title3.weight(.semibold))
+            .monospacedDigit()
+            .foregroundStyle(item.check == nil ? Color.primary : Color.secondary)
+            .strikethrough(item.check != nil)
+        }
+        if !item.unit.clean.isEmpty {
+          Text(item.unit)
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .strikethrough(item.check != nil)
+        }
+      }
+      .fixedSize(horizontal: false, vertical: true)
+    }
+  }
+  private func rowAccessibilityValue(_ item: Item) -> String {
+    let state = L(item.check == nil ? "pending" : "basket")
+    guard let covered = model.transit[item.id] else { return state }
+    return state + ", " + L("decision.covered") + " " + covered.description + " " + item.unit
+  }
+
 }

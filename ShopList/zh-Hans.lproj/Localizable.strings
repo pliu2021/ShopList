@@ -264,7 +264,7 @@
 "receipt.error.encrypted" = "PDF 已加密，请换用未加密副本后重试。";
 "receipt.error.format" = "不支持或损坏的文件格式，请选择 PDF 或常见图片。";
 "receipt.error.noAsset" = "本机未找到该原件文件（可能已删除）。";
-"receipt.error.noCamera" = "当前设备不支持文档相机，请改用相册图片、PDF 文件或粘贴文字。";
+"receipt.error.noCamera" = "相机不可用。请选择照片或 PDF。";
 "receipt.error.pages" = "页数或图片数超过单次导入上限（40 页 / 30 张）。";
 "receipt.error.size" = "单个文件过大（上限 40 MB）。";
 "receipt.excludeLine" = "此行不计入（保留记录）";
@@ -536,3 +536,7 @@
 "language" = "听写语言";
 
 "receipt.chooseSource" = "导入";
+"send" = "发送";
+"entry.tooLong" = "输入内容不得超过 512 个字符。";
+"entry.noTranscript" = "未识别到语音，请取消后重试。";
+"entry.voiceUnavailable" = "语音识别不可用，请取消并使用键盘。";

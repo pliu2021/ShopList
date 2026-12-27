@@ -264,7 +264,7 @@
 "receipt.error.encrypted" = "PDF is password-protected. Export an unencrypted copy and try again.";
 "receipt.error.format" = "Unsupported or damaged file. Choose a PDF or standard image.";
 "receipt.error.noAsset" = "Original file not found on this device.";
-"receipt.error.noCamera" = "Document camera unavailable on this device. Use Photos, PDF files or paste text instead.";
+"receipt.error.noCamera" = "Camera unavailable. Choose photos or a PDF instead.";
 "receipt.error.pages" = "Too many pages/images for one batch (max 40 pages / 30 images).";
 "receipt.error.size" = "File is too large (40 MB limit per file).";
 "receipt.excludeLine" = "Exclude from receipt";
@@ -536,3 +536,7 @@
 "language" = "Dictation language";
 
 "receipt.chooseSource" = "Import";
+"send" = "Send";
+"entry.tooLong" = "Keep the input under 512 characters.";
+"entry.noTranscript" = "No speech captured. Cancel and try again.";
+"entry.voiceUnavailable" = "Dictation unavailable. Cancel and use the keyboard.";

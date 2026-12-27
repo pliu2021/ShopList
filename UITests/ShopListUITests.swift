@@ -23,6 +23,9 @@ final class ShopListUITests: XCTestCase {
       let field = app.textViews["entry.input"].firstMatch
       XCTAssertTrue(field.waitForExistence(timeout: 10))
       XCTAssertTrue(app.buttons["entry.submit"].waitForExistence(timeout: 5))
+      XCTAssertTrue(app.buttons["entry.cancel"].exists)
+      XCTAssertFalse(app.buttons["entry.stop"].exists)
+      XCTAssertFalse(app.buttons["entry.offline"].exists)
       field.tap()
       field.typeText("2 L Milk")
       let submit = app.buttons["entry.submit"]
@@ -49,6 +52,70 @@ final class ShopListUITests: XCTestCase {
     app.terminate()
   }
 
+  @MainActor func testVoiceStopsDirectlyIntoReviewWithSyntheticTranscript() throws {
+    let app = XCUIApplication()
+    app.launchEnvironment["SHOPLIST_UI_TEST_ID"] = UUID().uuidString
+    app.launchEnvironment["SHOPLIST_UI_TEST_VOICE_TRANSCRIPT"] = "2 L Milk"
+    app.launchArguments += ["-provider", "apple", "-classify", "NO", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+    app.launch()
+    XCTAssertTrue(app.buttons["home.voice"].waitForExistence(timeout: 20))
+    app.buttons["home.voice"].tap()
+    let stop = app.buttons["entry.stop"]
+    XCTAssertTrue(stop.waitForExistence(timeout: 10))
+    let transcript = app.descendants(matching: .any)["entry.transcript"].firstMatch
+    XCTAssertTrue(transcript.waitForExistence(timeout: 5))
+    XCTAssertTrue(transcript.label.contains("2 L Milk"))
+    XCTAssertTrue(app.buttons["entry.cancel"].exists)
+    XCTAssertFalse(app.buttons["entry.submit"].exists)
+    XCTAssertFalse(app.textViews["entry.input"].exists)
+    XCTAssertFalse(app.buttons["entry.offline"].exists)
+    XCTAssertTrue(stop.isEnabled)
+    stop.tap()
+    XCTAssertTrue(app.buttons["entry.previewSave"].waitForExistence(timeout: 10))
+    XCTAssertFalse(app.buttons["entry.submit"].exists)
+    app.buttons["entry.previewSave"].tap()
+    let item = app.buttons["home.item.Milk"]
+    XCTAssertTrue(item.waitForExistence(timeout: 10))
+    XCTAssertTrue(item.label.contains("Milk"))
+    XCTAssertTrue(item.label.contains("2"))
+    XCTAssertTrue(item.label.contains("L"))
+    let attachment = XCTAttachment(screenshot: app.screenshot())
+    attachment.name = "Separated item name and quantity"
+    attachment.lifetime = .keepAlways
+    add(attachment)
+    app.terminate()
+  }
+
+  @MainActor func testLeadingMenuGestureAndAccessibleButton() {
+    let app = XCUIApplication()
+    app.launchEnvironment["SHOPLIST_UI_TEST_ID"] = UUID().uuidString
+    app.launchArguments += ["-provider", "apple", "-classify", "NO", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+    app.launch()
+    let menu = app.buttons["home.menu"]
+    XCTAssertTrue(menu.waitForExistence(timeout: 20))
+    XCTAssertTrue(app.buttons["home.store"].exists)
+    menu.tap()
+    let close = app.buttons["menu.close"]
+    XCTAssertTrue(close.waitForExistence(timeout: 10))
+    XCTAssertTrue(app.buttons["menu.receipts"].exists)
+    XCTAssertTrue(app.buttons["menu.orders"].exists)
+    XCTAssertTrue(app.buttons["menu.history"].exists)
+    // The drawer can also be opened with a deliberate leading horizontal drag.
+    close.tap()
+    XCTAssertTrue(menu.waitForExistence(timeout: 10))
+    let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.09, dy: 0.46))
+    let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.76, dy: 0.46))
+    start.press(forDuration: 0.1, thenDragTo: end)
+    XCTAssertTrue(close.waitForExistence(timeout: 10))
+    let attachment = XCTAttachment(screenshot: app.screenshot())
+    attachment.name = "Native material side menu"
+    attachment.lifetime = .keepAlways
+    add(attachment)
+    close.tap()
+    XCTAssertTrue(app.buttons["home.store"].waitForExistence(timeout: 10))
+    app.terminate()
+  }
+
   @MainActor func testReceiptCaptureFallbackOnSimulator() {
     let app = XCUIApplication()
     app.launchEnvironment["SHOPLIST_UI_TEST_ID"] = UUID().uuidString
@@ -57,9 +124,12 @@ final class ShopListUITests: XCTestCase {
     let capture = app.buttons["home.receiptCapture"]
     XCTAssertTrue(capture.waitForExistence(timeout: 20))
     capture.tap()
-    // VisionKit document scanning is not available on the simulator; users
-    // must still have immediate access to the other two sources.
-    XCTAssertTrue(app.descendants(matching: .any)["receipt.photos"].firstMatch.waitForExistence(timeout: 15))
+    // The simulator has no direct rear camera; its initial camera surface must
+    // expose photo and PDF alternatives without an intermediate import screen.
+    XCTAssertTrue(app.buttons["receipt.cameraCancel"].waitForExistence(timeout: 15))
+    XCTAssertTrue(app.buttons["receipt.cameraCapture"].exists)
+    XCTAssertFalse(app.buttons["receipt.cameraCapture"].isEnabled)
+    XCTAssertTrue(app.descendants(matching: .any)["receipt.photos"].firstMatch.exists)
     XCTAssertTrue(app.buttons["receipt.files"].exists)
     let attachment = XCTAttachment(screenshot: app.screenshot())
     attachment.name = "Camera-unavailable import alternatives"

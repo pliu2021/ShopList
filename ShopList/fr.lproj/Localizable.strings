@@ -264,7 +264,7 @@
 "receipt.error.encrypted" = "PDF chiffré : exportez une copie non protégée.";
 "receipt.error.format" = "Format non pris en charge ou fichier endommagé.";
 "receipt.error.noAsset" = "Fichier original introuvable sur cet iPhone.";
-"receipt.error.noCamera" = "Caméra de documents indisponible. Utilisez Photos, un PDF ou collez le texte.";
+"receipt.error.noCamera" = "Appareil photo indisponible. Choisissez des photos ou un PDF.";
 "receipt.error.pages" = "Trop de pages/images (max 40 pages / 30 images).";
 "receipt.error.size" = "Fichier trop volumineux (limite 40 Mo).";
 "receipt.excludeLine" = "Exclure du calcul";
@@ -536,3 +536,7 @@
 "language" = "Langue de dictée";
 
 "receipt.chooseSource" = "Importer";
+"send" = "Envoyer";
+"entry.tooLong" = "Limitez la saisie à 512 caractères.";
+"entry.noTranscript" = "Aucune parole enregistrée. Annulez puis réessayez.";
+"entry.voiceUnavailable" = "Dictée indisponible. Annulez puis utilisez le clavier.";
