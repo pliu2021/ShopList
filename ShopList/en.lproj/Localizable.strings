@@ -540,3 +540,21 @@
 "entry.tooLong" = "Keep the input under 512 characters.";
 "entry.noTranscript" = "No speech captured. Cancel and try again.";
 "entry.voiceUnavailable" = "Dictation unavailable. Cancel and use the keyboard.";
+
+// Build 18 inventory overview
+"stock.title" = "Inventory";
+"stock.zero" = "Out of stock";
+"stock.counted" = "Last counted";
+"stock.unknown" = "Quantity unknown";
+"stock.recount" = "Recount needed after purchase or return";
+"stock.deduct" = "Deduct stock";
+"stock.empty" = "No stock recorded yet";
+"stock.noResults" = "No matching items";
+"stock.help" = "Counts are your recorded observations, not live estimates. Confirmed purchases suggest items to count; later acquisitions or returns require a new count.";
+"stock.search" = "Search inventory";
+"stock.add" = "Add stock item";
+"stock.operation" = "Adjustment";
+"stock.set" = "Set count";
+"stock.editHelp" = "Enter the actual remaining quantity and unit, zero if empty, or mark unknown. Deductions cannot exceed the last recorded count.";
+"stock.edit" = "Update stock";
+"stock.duplicate" = "This item already exists. Open its inventory row to update it.";

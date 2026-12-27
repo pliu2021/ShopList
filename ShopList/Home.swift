@@ -90,6 +90,8 @@ enum Panel: Identifiable {
 struct Home: View {
   @Bindable var model: Model
   @State private var panel: Panel?
+  private enum HomeSection: Equatable { case shoppingList, inventory }
+  @State private var section: HomeSection = .shoppingList
   @State private var reminders = ReminderCoordinator.shared
   private enum InputMode: String, Identifiable {
     case voice, keyboard
@@ -214,25 +216,48 @@ struct Home: View {
     .buttonStyle(.plain)
     .accessibilityIdentifier("menu." + id)
   }
+  private func sectionAction(_ target: HomeSection, _ key: String, icon: String, id: String) -> some View {
+    Button {
+      section = target
+      closeMenu()
+    } label: {
+      HStack {
+        Label(L(key), systemImage: icon)
+        Spacer()
+        if section == target { Image(systemName: "checkmark").foregroundStyle(.tint) }
+      }
+      .font(.body)
+      .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityAddTraits(section == target ? .isSelected : [])
+    .accessibilityIdentifier("menu." + id)
+  }
   private var menuItems: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 2) {
-        // Keep store filtering available without an accessory on the home bar.
-        Menu {
-          Button(L("all")) { filter = ""; closeMenu() }
-          ForEach(stores, id: \.self) { s in
-            Button(s) { filter = s; closeMenu() }
+        sectionAction(.shoppingList, "list", icon: "list.bullet", id: "shoppingList")
+        sectionAction(.inventory, "stock.title", icon: "shippingbox", id: "inventory")
+        Divider().padding(.vertical, 4)
+        if section == .shoppingList {
+          // Keep store filtering available without an accessory on the home bar.
+          Menu {
+            Button(L("all")) { filter = ""; closeMenu() }
+            ForEach(stores, id: \.self) { s in
+              Button(s) { filter = s; closeMenu() }
+            }
+          } label: {
+            Label(active.isEmpty ? L("all") : active, systemImage: "storefront")
+              .font(.body)
+              .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
+              .contentShape(Rectangle())
           }
-        } label: {
-          Label(active.isEmpty ? L("all") : active, systemImage: "storefront")
-            .font(.body)
-            .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
-            .contentShape(Rectangle())
+          .buttonStyle(.plain)
+          .accessibilityLabel(L("store") + ": " + (active.isEmpty ? L("all") : active))
+          .accessibilityIdentifier("menu.store")
+          Divider().padding(.bottom, 4)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(L("store") + ": " + (active.isEmpty ? L("all") : active))
-        .accessibilityIdentifier("menu.store")
-        Divider().padding(.bottom, 4)
         if let previous = model.undo {
           menuAction("undo", icon: "arrow.uturn.backward", id: "undo") {
             completed = nil
@@ -272,7 +297,7 @@ struct Home: View {
           .onTapGesture { closeMenu() }
           .accessibilityHidden(true)
         VStack(spacing: 12) {
-          Text(L("list"))
+          Text(L(section == .shoppingList ? "list" : "stock.title"))
             .font(.title2.weight(.semibold))
             .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier("menu.title")
@@ -353,7 +378,10 @@ struct Home: View {
   }
   var body: some View {
     NavigationStack {
-      listWithCheckout
+      Group {
+        if section == .shoppingList { listWithCheckout }
+        else { InventoryView(model: model).toolbar { controls } }
+      }
         .onChange(of: scenePhase) { _, phase in
           if phase == .active {
             Task { await reminders.sync() }
@@ -362,6 +390,7 @@ struct Home: View {
         .onChange(of: reminders.openedPlan, initial: true) { _, planID in
           if let planID, let plan = model.book.planList.first(where: { $0.id == planID && !$0.completed }),
             plan.requestID == reminders.openedRequest {
+            section = .shoppingList
             filter = plan.store
             panel = nil
             menuOpen = false

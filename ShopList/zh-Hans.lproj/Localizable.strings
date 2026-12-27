@@ -540,3 +540,21 @@
 "entry.tooLong" = "输入内容不得超过 512 个字符。";
 "entry.noTranscript" = "未识别到语音，请取消后重试。";
 "entry.voiceUnavailable" = "语音识别不可用，请取消并使用键盘。";
+
+// Build 18 inventory overview
+"stock.title" = "库存管理";
+"stock.zero" = "已用完";
+"stock.counted" = "最近盘点";
+"stock.unknown" = "数量未知";
+"stock.recount" = "采购或退货后待盘点";
+"stock.deduct" = "扣减库存";
+"stock.empty" = "还没有库存记录";
+"stock.noResults" = "没有匹配商品";
+"stock.help" = "库存显示实际盘点记录，不是实时估算。已确认采购提供待盘点商品，后续采购或退货需重新盘点。";
+"stock.search" = "搜索库存";
+"stock.add" = "添加库存商品";
+"stock.operation" = "调整方式";
+"stock.set" = "设置余量";
+"stock.editHelp" = "填写实际剩余数量和单位；已用完填 0，不确定则选择数量未知。扣减不能超过最近盘点值。";
+"stock.edit" = "更新库存";
+"stock.duplicate" = "该商品已存在，请打开对应库存记录进行更新。";

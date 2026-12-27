@@ -540,3 +540,21 @@
 "entry.tooLong" = "Limitez la saisie à 512 caractères.";
 "entry.noTranscript" = "Aucune parole enregistrée. Annulez puis réessayez.";
 "entry.voiceUnavailable" = "Dictée indisponible. Annulez puis utilisez le clavier.";
+
+// Build 18 inventory overview
+"stock.title" = "Inventaire";
+"stock.zero" = "Épuisé";
+"stock.counted" = "Dernier comptage";
+"stock.unknown" = "Quantité inconnue";
+"stock.recount" = "Recompter après achat ou retour";
+"stock.deduct" = "Déduire du stock";
+"stock.empty" = "Aucun stock renseigné";
+"stock.noResults" = "Aucun résultat";
+"stock.help" = "Les quantités sont vos derniers comptages, pas des estimations en temps réel. Les achats confirmés proposent des articles à compter ; un nouvel achat ou retour nécessite un recomptage.";
+"stock.search" = "Rechercher dans le stock";
+"stock.add" = "Ajouter un article";
+"stock.operation" = "Ajustement";
+"stock.set" = "Compter";
+"stock.editHelp" = "Saisissez la quantité restante et son unité, zéro si épuisé, ou indiquez une quantité inconnue. La déduction ne peut dépasser le dernier comptage.";
+"stock.edit" = "Mettre à jour le stock";
+"stock.duplicate" = "Cet article existe déjà. Ouvrez sa ligne de stock pour la modifier.";
