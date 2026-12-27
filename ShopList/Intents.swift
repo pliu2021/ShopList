@@ -56,7 +56,7 @@ struct GetPurchaseSuggestions: AppIntent {
   {
     let names = ShoppingPrediction.predictions(in: try shop().book).filter(\.due).map(\.name)
     let response =
-      names.isEmpty ? L("noneEmpty") : L("reportedEmpty") + " " + names.joined(separator: ", ")
+      names.isEmpty ? L("insights.none") : L("insights.due") + " " + names.joined(separator: ", ")
     return .result(value: response, dialog: "\(response)")
   }
 }

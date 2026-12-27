@@ -5,6 +5,14 @@ struct StockEvent: Codable, Equatable {
   var date = Date()
   let empty: Bool
   var productKey: String? = nil
+  var remainingQuantity: String? = nil
+  var remainingUnit: String? = nil
+  var regularConsumption: Bool? = nil
+  var validQuantityObservation: Bool {
+    if remainingQuantity == nil && remainingUnit == nil { return true }
+    return !empty && remainingQuantity?.amount != nil && (remainingUnit?.clean.isEmpty == false)
+      && (remainingUnit?.count ?? 0) <= 64
+  }
 }
 
 extension Book {

@@ -56,7 +56,8 @@ enum PriceInsights {
         Money.validCurrency(r.currency), !p.store.clean.isEmpty else { continue }
       let reconciliation = ReceiptEngine.reconcile(r)
       // An unallocated basket discount makes line-level net prices uncertain.
-      guard reconciliation.discountMinor == reconciliation.discountByLineID.values.reduce(0, +) else { continue }
+      guard reconciliation.canConfirm, reconciliation.chargesMinor == 0, reconciliation.refundMinor == 0,
+        reconciliation.discountMinor == reconciliation.discountByLineID.values.reduce(0, +) else { continue }
       let day = ShoppingDay(p.date, zone: zone)
       for line in r.lines where line.include && line.kind == .product {
         guard !line.productKey.isEmpty, let net = reconciliation.netByLineID[line.id],

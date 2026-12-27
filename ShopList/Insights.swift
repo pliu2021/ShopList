@@ -9,6 +9,7 @@ struct InsightsView: View {
   @State private var pauseEnd = Date()
   @State private var showTravel = false
   @State private var showPrices = false
+  @State private var showBasket = false
 
   var forecasts: [PurchasePrediction] { ShoppingPrediction.predictions(in: model.book, now: now) }
   var body: some View {
@@ -28,10 +29,27 @@ struct InsightsView: View {
           ForEach(others) { prediction in predictionRow(prediction) }
         }
       }
+      let rhythms = ShoppingPrediction.stores(in: model.book, now: now)
+      if !rhythms.isEmpty {
+        Section(L("decision.rhythms")) {
+          ForEach(rhythms) { rhythm in
+            VStack(alignment: .leading, spacing: 4) {
+              Text(rhythm.store).font(.headline)
+              if let expected = rhythm.nextDay, let cycle = rhythm.cycle {
+                Text(L("insights.cycle") + " \(cycle) " + L("insights.days") + " · " +
+                  expected.date(in: .current).formatted(date: .abbreviated, time: .omitted))
+                .font(.caption).foregroundStyle(.secondary)
+              } else { Text(L("insights.reason.insufficient")).font(.caption).foregroundStyle(.secondary) }
+              Text("\(rhythm.regularDays.count) " + L("decision.regularVisits")).font(.caption).foregroundStyle(.secondary)
+            }
+          }
+        }
+      }
       Section(L("insights.management")) {
         Button { showTravel = true } label: {
           Label(L("insights.travel"), systemImage: "airplane")
         }
+        Button { showBasket = true } label: { Label(L("decision.title"), systemImage: "cart.badge.questionmark") }
         Button { showPrices = true } label: {
           Label(L("insights.prices"), systemImage: "chart.bar.xaxis")
         }
@@ -46,6 +64,7 @@ struct InsightsView: View {
     .sheet(isPresented: $showTravel) {
       NavigationStack { TravelPausesView(model: model, start: pauseStart, end: pauseEnd) }
     }
+    .sheet(isPresented: $showBasket) { NavigationStack { BasketPlanner(model: model) } }
     .sheet(isPresented: $showPrices) {
       NavigationStack { PriceHistoryView(book: model.book) }
     }
@@ -66,6 +85,13 @@ struct InsightsView: View {
             if !prediction.purchaseDays.isEmpty {
               Text("\(prediction.purchaseDays.count) " + L("insights.sampleDays") + " · " +
                 L("insights.confidence." + prediction.confidence.rawValue))
+                .font(.caption).foregroundStyle(.secondary)
+            }
+            if let estimate = prediction.quantityEstimate {
+              Text(L("decision.observed") + " " + estimate.observedQuantity.description + " " + estimate.unit + " · " +
+                estimate.observedDay.date(in: .current).formatted(date: .abbreviated, time: .omitted))
+                .font(.caption).foregroundStyle(.secondary)
+              Text(L("decision.estimate") + " " + estimate.exhaustion.date(in: .current).formatted(date: .abbreviated, time: .omitted))
                 .font(.caption).foregroundStyle(.secondary)
             }
             if !prediction.store.isEmpty { Text(prediction.store).font(.caption).foregroundStyle(.secondary) }
@@ -99,6 +125,9 @@ struct PredictionPreferences: View {
   @State private var cycle: Int
   @State private var snoozed: Bool
   @State private var snooze: Date
+  @State private var stockQuantity = ""
+  @State private var stockUnit = ""
+  @State private var regularConsumption = false
   init(model: Model, prediction: PurchasePrediction) {
     self.model = model
     self.prediction = prediction
@@ -115,6 +144,13 @@ struct PredictionPreferences: View {
       Section(L("insights.feedback")) {
         Button(L("insights.empty")) { feedback(empty: true) }
         Button(L("insights.stocked")) { feedback(empty: false) }
+        TextField(L("decision.remaining"), text: $stockQuantity).keyboardType(.decimalPad)
+        TextField(L("decision.packUnit"), text: $stockUnit)
+        Toggle(L("decision.regularConsumption"), isOn: $regularConsumption)
+        Button(L("decision.saveStock")) {
+          feedback(empty: false, quantity: stockQuantity, unit: stockUnit)
+        }.disabled(stockQuantity.amount == nil || stockUnit.clean.isEmpty)
+        Text(L("decision.quantityHelp")).font(.caption).foregroundStyle(.secondary)
       }
       Section(L("insights.preferences")) {
         Toggle(L("insights.ignore"), isOn: $preference.ignored)
@@ -144,10 +180,11 @@ struct PredictionPreferences: View {
       }
     }
   }
-  func feedback(empty: Bool) {
+  func feedback(empty: Bool, quantity: String? = nil, unit: String? = nil) {
     if model.update({ book in
       book.inventory = (book.inventory ?? []) + [
-        StockEvent(name: prediction.name, empty: empty, productKey: prediction.key)]
+        StockEvent(name: prediction.name, empty: empty, productKey: prediction.key,
+          remainingQuantity: quantity, remainingUnit: unit, regularConsumption: quantity == nil ? nil : regularConsumption)]
       var pref = book.preferenceList.first { $0.key == prediction.key } ??
         ProductPreference(key: prediction.key, name: prediction.name)
       pref.consumable = true

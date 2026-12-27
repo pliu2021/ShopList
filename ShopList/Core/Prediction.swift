@@ -50,7 +50,7 @@ struct ProductPreference: Codable, Equatable, Identifiable, Sendable {
 }
 
 enum PredictionConfidence: String, Sendable { case insufficient, low, medium, high }
-enum PredictionReason: String, Sendable { case empty, manual, cycle, insufficient, snoozed, paused, ignored, stocked, onList, inTransit }
+enum PredictionReason: String, Sendable { case empty, manual, cycle, insufficient, snoozed, paused, ignored, stocked, onList, inTransit, quantity }
 struct PurchasePrediction: Identifiable, Equatable, Sendable {
   var id: String { key }
   let key: String
@@ -65,6 +65,7 @@ struct PurchasePrediction: Identifiable, Equatable, Sendable {
   let confidence: PredictionConfidence
   let reason: PredictionReason
   let due: Bool
+  var quantityEstimate: QuantityEstimate? = nil
 }
 
 extension Book {
@@ -113,6 +114,9 @@ enum ShoppingPrediction {
     let store: String
     let day: ShoppingDay
     let date: Date
+    var quantity: Decimal? = nil
+    var unit: String? = nil
+    var physicalStore = true
   }
   static func events(_ book: Book, now: Date) -> [Event] {
     var result: [Event] = []
@@ -130,12 +134,14 @@ enum ShoppingPrediction {
           guard !line.productKey.isEmpty,
             let id = identity(line.displayName, store: p.store, category: line.category,
               explicit: line.productKey, aliases: aliases) else { continue }
-          result.append(Event(identity: id, name: line.displayName, store: p.store, day: day, date: p.date))
+          let q = PriceInsights.quantity(line)
+          result.append(Event(identity: id, name: line.displayName, store: p.store, day: day, date: p.date, quantity: q?.0, unit: q?.1))
         }
       } else {
         for line in p.lines {
           guard let id = identity(line.name, store: p.store, category: line.category, aliases: aliases) else { continue }
-          result.append(Event(identity: id, name: line.name, store: p.store, day: day, date: p.date))
+          let q = line.quantity.amount.flatMap { BasketComparison.normalized($0, unit: line.unit) }
+          result.append(Event(identity: id, name: line.name, store: p.store, day: day, date: p.date, quantity: q?.0, unit: q?.1))
         }
       }
     }
@@ -150,12 +156,14 @@ enum ShoppingPrediction {
         for delivery in order.deliveries.filter({ $0.lineID == line.id && $0.date <= now }).sorted(by: { $0.date > $1.date }) {
           guard let qty = delivery.quantity.amount else { continue }
           if returned >= qty { returned -= qty; continue }
+          let netQty = qty - returned
           returned = 0
           let package = delivery.packageID.isEmpty ? delivery.eventKey : delivery.packageID
           guard packages.insert(package).inserted else { continue }
           // Order events have no stored zone in legacy schema; use UTC, not an unstable device zone.
+          let q = BasketComparison.normalized(netQty, unit: line.unit)
           result.append(Event(identity: id, name: line.name, store: order.platform,
-            day: ShoppingDay(delivery.date, zone: ShoppingDay.utc), date: delivery.date))
+            day: ShoppingDay(delivery.date, zone: ShoppingDay.utc), date: delivery.date, quantity: q?.0, unit: q?.1, physicalStore: false))
         }
       }
     }
@@ -225,7 +233,8 @@ enum ShoppingPrediction {
       let actual = signal.flatMap { e in (event.map { e.date > $0.date } ?? true) ? e : nil }
       let store = (pref?.preferredStore.isEmpty == false ? pref?.preferredStore : nil) ?? event?.store ?? ""
       let anchor = days.last
-      let expected = cycle.flatMap { c in anchor.map { advance($0, active: c, pauses: pauses) } }
+      let quantityEstimate = actual.flatMap { QuantityEvidence.estimate(events: recent, stock: $0, zone: zone, pauses: pauses) }
+      let expected = quantityEstimate?.exhaustion ?? cycle.flatMap { c in anchor.map { advance($0, active: c, pauses: pauses) } }
       let lead = cycle.map { max(1, min(5, Int((Double($0) * 0.2).rounded()))) } ?? 0
       let suggestion = expected.map { $0.advanced(-lead) }
       let stable = cycle.map { c in intervals.allSatisfy { abs($0 - c) <= max(2, c / 3) } } ?? false
@@ -239,12 +248,13 @@ enum ShoppingPrediction {
       else if paused { reason = .paused; due = false }
       else if let end = pref?.snoozeUntil, today < end { reason = .snoozed; due = false }
       else if actual?.empty == true { reason = .empty; due = true }
-      else if actual?.empty == false, ShoppingDay(actual!.date, zone: zone).advanced(max(3, min(30, cycle ?? 7))) > today { reason = .stocked; due = false }
+      else if let quantityEstimate { reason = .quantity; due = today >= quantityEstimate.exhaustion.advanced(-max(1, lead)) }
+      else if let actual, !actual.empty, ShoppingDay(actual.date, zone: zone).advanced(max(3, min(30, cycle ?? 7))) > today { reason = .stocked; due = false }
       else if let suggestion { reason = pref?.manualCycle != nil ? .manual : .cycle; due = today >= suggestion }
       else { reason = .insufficient; due = false }
       return PurchasePrediction(key: key, name: name, category: event?.identity.category ?? "",
         store: store, purchaseDays: days, intervals: intervals, cycle: cycle, nextDay: expected,
-        suggestedDay: suggestion, confidence: confidence, reason: reason, due: due)
+        suggestedDay: suggestion, confidence: confidence, reason: reason, due: due, quantityEstimate: quantityEstimate)
     }.sorted { a, b in
       if a.due != b.due { return a.due }
       if (a.reason == .empty) != (b.reason == .empty) { return a.reason == .empty }

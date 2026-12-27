@@ -189,3 +189,6 @@ xcrun devicectl device process launch --device <CoreDevice Identifier> com.pengf
 
 ## 7. M4 第一增量（0.4 build 6，候选）
 新增固定钟周周期、多语言归一、同日去重、偏好及反馈/备份回读、重叠旅行和作废、实收/在途与可比单位测试。待 GitHub Actions 验证；真机建议页、反馈及旅行交互仍需验收。价格历史不是实时报价，库存数量增强与整单比较尚待下一增量。
+
+### 7.1 Build 7 候选
+新增门店小额补货过滤、整单运费/包装/未知时效/币种、真实余量与非囤货约束、在途量不重复分配及报价备份 5 项测试。Build 6 的 signed run 52033519278 已生成签名 IPA；其 PR Core 回归截至推进 Build 7 时仍排队，最新 Build 7 将测试与签名放同一工作流。尚不能视作 M4 全量真机验收。

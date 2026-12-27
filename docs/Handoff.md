@@ -503,3 +503,6 @@ xcrun devicectl device copy from --device "$DEVICE_ID" \
 
 ## 11. M4 build 6 第一增量（候选）
 主线签名流程已合入独立 `m3-finalize`；Build 5 的 47 项测试、双平台编译与 Personal Team 签名包生成均通过，尚未验证覆盖安装。Build 6 加入 `Prediction.swift`、`PriceInsights.swift`、`Insights.swift` 与配套持久化、三语、六项回归测试；下一步验证 CI，继续完成 M4 的门店节奏、整单比价、数量证据等，再推进 M5/M6。不要把候选版编译当作真机验收。
+
+### M4 Build 7 第二增量（候选）
+已接入门店周期、库存观察（实际值与估算耗尽日期区分）、采购整单报价比较及在途覆盖提示；用户手工报价可随备份保留，旧库字段保持可选。首页出现预计补货入口，并采用后台派生计算。新增 5 个 Core 测试。下一步等待 CI 后补充失效用例/最终 M4 检查，并加入 M5 通知与计划。

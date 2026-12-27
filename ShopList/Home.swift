@@ -7,7 +7,8 @@ func L(_ key: String) -> String { NSLocalizedString(key, comment: "") }
   static let shared = Model()
   private var db: Storage?
   private(set) var rows: [Item] = []
-  private(set) var book = Book() { didSet { rows = book.visible } }
+  private(set) var transit: [UUID: Decimal] = [:]
+  private(set) var book = Book() { didSet { rows = book.visible; transit = book.transitCoverage() } }
   var undo: Book?
   var failed = false
   var ready: Bool { db != nil }
@@ -83,6 +84,10 @@ struct Home: View {
   }
   @State private var inputMode: InputMode?
   @State private var completed: UUID?
+  @State private var suggestions: [PurchasePrediction] = []
+  @State private var forecastDay = ShoppingDay(Date(), zone: .current)
+  @Environment(\.scenePhase) private var scenePhase
+  private struct ForecastKey: Equatable { let book: Book; let day: ShoppingDay }
   @Environment(\.accessibilityReduceMotion) private var reduce
   var motion: Animation? { reduce ? nil : .snappy(duration: 0.36) }
 
@@ -118,7 +123,31 @@ struct Home: View {
           ForEach(basket) { row($0) }
         }
       }
-      if !rows.isEmpty {
+      if !suggestions.isEmpty {
+        Section(L("insights.due")) {
+          ForEach(suggestions.prefix(4)) { prediction in
+            HStack {
+              Button { panel = .insights } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                  Text(prediction.name).foregroundStyle(.primary)
+                  Text(L("insights.reason." + prediction.reason.rawValue)).font(.caption).foregroundStyle(.secondary)
+                }
+              }.buttonStyle(.borderless)
+              Spacer()
+              Button {
+                model.update { book in
+                  guard !book.visible.contains(where: {
+                    ShoppingPrediction.identity($0.name, store: $0.store, aliases: book.aliasList)?.key == prediction.key
+                  }) else { return }
+                  try book.save(Item(name: prediction.name, category: prediction.category, store: prediction.store))
+                }
+              } label: { Image(systemName: "plus.circle").font(.title3) }
+                .buttonStyle(.borderless).accessibilityLabel(L("insights.add") + " " + prediction.name)
+            }
+          }
+          Button { panel = .insights } label: { Label(L("insights.title"), systemImage: "lightbulb") }
+        }
+      } else if !rows.isEmpty {
         Button { panel = .insights } label: { Label(L("insights.title"), systemImage: "lightbulb") }
       }
       let transitLines = model.book.orderList.flatMap(\.inTransitLines)
@@ -138,7 +167,7 @@ struct Home: View {
       }
     }
     .overlay {
-      if rows.isEmpty && completed == nil {
+      if rows.isEmpty && suggestions.isEmpty && completed == nil {
         ContentUnavailableView(L("empty"), systemImage: "basket", description: Text(L("hint")))
       }
     }
@@ -235,6 +264,17 @@ struct Home: View {
   var body: some View {
     NavigationStack {
       listWithCheckout
+        .task(id: ForecastKey(book: model.book, day: forecastDay)) {
+          let snapshot = model.book
+          let calculated = await Task.detached(priority: .utility) {
+            ShoppingPrediction.predictions(in: snapshot).filter(\.due)
+          }.value
+          guard !Task.isCancelled, snapshot == model.book else { return }
+          suggestions = calculated
+        }
+        .onChange(of: scenePhase) { _, phase in
+          if phase == .active { forecastDay = ShoppingDay(Date(), zone: .current) }
+        }
         .sheet(item: $inputMode) { mode in
           QuickEntry(model: model, store: active, voiceFirst: mode == .voice)
         }
@@ -293,6 +333,10 @@ struct Home: View {
             Text(item.summary).font(.body).strikethrough(item.check != nil)
             let detail = [item.brand, item.store, item.note].filter { !$0.isEmpty }.joined(
               separator: " · ")
+            if let covered = model.transit[item.id] {
+              Text(L("decision.covered") + " " + covered.description + " " + item.unit)
+                .font(.caption).foregroundStyle(.secondary)
+            }
             if !detail.isEmpty {
               Text(detail).font(.footnote).foregroundStyle(.secondary)
             }
