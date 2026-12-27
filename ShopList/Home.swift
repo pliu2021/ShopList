@@ -17,7 +17,7 @@ func L(_ key: String) -> String { NSLocalizedString(key, comment: "") }
     failed = false
     do {
       var dir = URL.applicationSupportDirectory
-      #if DEBUG && targetEnvironment(simulator)
+      #if SHOPLIST_SIMULATOR_TESTS && targetEnvironment(simulator)
         if let raw = ProcessInfo.processInfo.environment["SHOPLIST_UI_TEST_ID"], let id = UUID(uuidString: raw) {
           dir = dir.appending(path: "ui-test-" + id.uuidString)
         }
@@ -73,7 +73,9 @@ func L(_ key: String) -> String { NSLocalizedString(key, comment: "") }
         #if DEBUG
           ShoppingAssistant.reportIfRequested()
           await DeviceCheck.run()
-          DeviceCheck.smoke()
+        #endif
+        #if SHOPLIST_SIMULATOR_TESTS && targetEnvironment(simulator)
+          SimulatorSmoke.run()
         #endif
         if !model.ready { model.open() }
       }

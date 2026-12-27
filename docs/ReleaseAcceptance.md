@@ -46,3 +46,7 @@ xcrun devicectl device process launch --device <DEVICE_IDENTIFIER> com.pengfeili
 Build 9 首轮 Core 运行失败：90 个离线短句测试中的 2 个案例产生 3 项断言问题（英文 detergent 被法语介词 de 吞掉，单数 box 未被识别）。已修正规则边界，保留原测试并增设专门回归。Build 10 加入共享 `ShopListUITest` XCUITest target，测试仅在模拟器使用隔离目录，验证离线预览、取消、保存和重新启动保留数据；CI 结果及实际截图待验证。
 
 Build 10 的 Core 回归已成功：70 项测试函数（含参数化样例）通过；但 iOS 编译发现 QuickEntry 的 catch 内 `error` 与隐式错误变量同名，Build 11 使用 `self.error` 修复后重新验证。未把 Core 通过等同 iOS 可编译。
+
+## Build 11 云端确认与 Build 12 修正
+[Build 11 PR](https://github.com/pliu2021/ShopList/actions/runs/52037403411)的 70 个 Core 测试函数、90 条三语输入、30 张合成文本层票据、iPhone/模拟器编译均通过。模拟合成库 1000 清单项/10000 实购行/100 合成票据备份回环 0.361 秒、3,244,378 字节（macOS runner，非真机 p95）。
+[Build 11 签名包](https://github.com/pliu2021/ShopList/actions/runs/52037399106)已完成签名与上传；iPhone Air 模拟器成功安装并返回 App 启动 PID，但 smoke 文件缺失，后续 XCUITest 未执行。构建日志确认 Debug 配置没有定义 DEBUG，故测试代码被条件编译排除。Build 12 将隔离测试逻辑置于显式 simulator-only 编译条件（不进入签名真机包），两处模拟器构建都添加该编译条件、捕获故障截图，重跑真实烟测和 UI 测试，不虚报成功。
