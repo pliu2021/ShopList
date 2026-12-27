@@ -86,6 +86,8 @@ struct Book: Codable, Equatable {
   var receipts: [ReceiptRecord]?
   var aliases: [ProductAlias]?
   var orders: [OnlineOrder]?
+  var preferences: [ProductPreference]?
+  var shoppingPauses: [ShoppingPause]?
   // Group by demand revision so corrections cannot consume a later manual edit.
   var visible: [Item] {
     var received: [UUID: Decimal] = [:]
@@ -156,7 +158,7 @@ struct Book: Codable, Equatable {
   func validate() throws {
     guard
       (inventory ?? []).allSatisfy({
-        !$0.name.clean.isEmpty && $0.name.count <= 256 && abs($0.date.timeIntervalSince1970) < 1e11
+        !$0.name.clean.isEmpty && $0.name.count <= 256 && abs($0.date.timeIntervalSince1970) < 1e11 && ($0.productKey?.count ?? 0) <= 264
       }), version == 1, items.count <= 50000, history.count <= 50000,
       Set(items.map(\.id)).count == items.count, Set(history.map(\.id)).count == history.count,
       Set(categories).count == categories.count,
@@ -188,6 +190,10 @@ struct Book: Codable, Equatable {
       if let check = item.check, !checks.insert(check).inserted { throw ListError.corrupt }
     }
     for p in history { guard p.validFinancials else { throw ListError.corrupt } }
+    guard preferenceList.count <= 50_000, Set(preferenceList.map(\.key)).count == preferenceList.count,
+      preferenceList.allSatisfy(\.valid), pauseList.count <= 1_000,
+      Set(pauseList.map(\.id)).count == pauseList.count, pauseList.allSatisfy(\.valid)
+    else { throw ListError.corrupt }
     try validateExtensions()
   }
   static let limit = 32 * 1024 * 1024

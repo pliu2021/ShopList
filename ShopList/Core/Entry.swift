@@ -4,6 +4,7 @@ struct StockEvent: Codable, Equatable {
   let name: String
   var date = Date()
   let empty: Bool
+  var productKey: String? = nil
 }
 
 extension Book {

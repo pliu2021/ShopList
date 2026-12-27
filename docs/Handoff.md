@@ -500,3 +500,6 @@ xcrun devicectl device copy from --device "$DEVICE_ID" \
 3. **绝不卸载手机上的 App 来“解决安装问题”**：覆盖安装失败先查 Bundle ID、Team、描述文件过期和设备锁定状态；`devicectl device install app` 失败时先读完整错误，不要图省事 `uninstall`（卸载即清空用户真实清单和历史）。
 4. **用户隐私与模型上传**：在线票据路径按用户决定无弹窗直传页面图像，代码与文档都要如实反映这一点（不要再写回“小票图片永不发送”的旧口径）；同时也不要把本地 `localText`（本机 OCR/PDF 文本）偷偷塞进模型请求。若未来要加“导入前确认”或“打码后再上传”开关，需由用户拍板，不擅自违背已记录的决策，也不擅自扩大上传范围。
 5. **数据库写失败绝不虚报成功**：所有写路径最终走 `Storage.commit` 成功后才更新 `model.book`；导入/恢复/迁移失败不得清空或覆盖本机原数据。只读拷出手机数据库诊断后，务必删除 Mac 上的临时副本。
+
+## 11. M4 build 6 第一增量（候选）
+主线签名流程已合入独立 `m3-finalize`；Build 5 的 47 项测试、双平台编译与 Personal Team 签名包生成均通过，尚未验证覆盖安装。Build 6 加入 `Prediction.swift`、`PriceInsights.swift`、`Insights.swift` 与配套持久化、三语、六项回归测试；下一步验证 CI，继续完成 M4 的门店节奏、整单比价、数量证据等，再推进 M5/M6。不要把候选版编译当作真机验收。

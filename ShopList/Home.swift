@@ -71,7 +71,7 @@ func L(_ key: String) -> String { NSLocalizedString(key, comment: "") }
 }
 enum Panel: Identifiable {
   case edit(Item)
-  case history, share, backup, categories, assistant, receipts, orders
+  case history, share, backup, categories, assistant, receipts, orders, insights
   var id: String { String(describing: self) }
 }
 struct Home: View {
@@ -117,6 +117,9 @@ struct Home: View {
         DisclosureGroup(L("basket") + " · \(basket.count)", isExpanded: $expanded) {
           ForEach(basket) { row($0) }
         }
+      }
+      if !rows.isEmpty {
+        Button { panel = .insights } label: { Label(L("insights.title"), systemImage: "lightbulb") }
       }
       let transitLines = model.book.orderList.flatMap(\.inTransitLines)
       if !transitLines.isEmpty {
@@ -169,6 +172,7 @@ struct Home: View {
           rows.isEmpty)
         Button(L("receipts"), systemImage: "doc.viewfinder") { panel = .receipts }
         Button(L("orders"), systemImage: "shippingbox") { panel = .orders }
+        Button(L("insights.title"), systemImage: "lightbulb") { panel = .insights }
         Button(L("history"), systemImage: "clock") { panel = .history }
         Button(L("categories"), systemImage: "list.bullet") { panel = .categories }
         Button(L("entry"), systemImage: "sparkles") { panel = .assistant }
@@ -247,6 +251,7 @@ struct Home: View {
               case .history: History(model: model)
               case .receipts: ReceiptCenterView(model: model)
               case .orders: OrdersView(model: model)
+              case .insights: InsightsView(model: model)
               case .share: Sharing(rows: rows)
               case .assistant: ProviderSettings()
               case .backup: Backup(model: model)

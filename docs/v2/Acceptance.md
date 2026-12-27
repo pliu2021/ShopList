@@ -186,3 +186,6 @@ xcrun devicectl device process launch --device <CoreDevice Identifier> com.pengf
 - 用户已用 GPT-6.3 Astra 在线视觉模型验证识别体验，无需重复真实模型调用；不等于已完成公开量化样本基准。
 - Build 5 增加 5 项回归用例：原始输入哈希与旧快照、默认批量历史及显式覆盖、轻量备份/恢复暂存、200 附件上限、附件写入或数据库提交失败时回滚。由 Xcode 27 GitHub Actions 检查。
 - 真机尚未重新覆盖安装；依 `docs/Handoff.md` 最新 Build 5 验收清单验证，保持相同 Team 与 Bundle ID，不卸载，不在真实库运行破坏性测试。
+
+## 7. M4 第一增量（0.4 build 6，候选）
+新增固定钟周周期、多语言归一、同日去重、偏好及反馈/备份回读、重叠旅行和作废、实收/在途与可比单位测试。待 GitHub Actions 验证；真机建议页、反馈及旅行交互仍需验收。价格历史不是实时报价，库存数量增强与整单比较尚待下一增量。

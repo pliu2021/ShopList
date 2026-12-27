@@ -54,7 +54,7 @@ struct GetPurchaseSuggestions: AppIntent {
   @MainActor func perform() async throws -> some IntentResult & ReturnsValue<String>
     & ProvidesDialog
   {
-    let names = try shop().book.suggestedNames
+    let names = ShoppingPrediction.predictions(in: try shop().book).filter(\.due).map(\.name)
     let response =
       names.isEmpty ? L("noneEmpty") : L("reportedEmpty") + " " + names.joined(separator: ", ")
     return .result(value: response, dialog: "\(response)")

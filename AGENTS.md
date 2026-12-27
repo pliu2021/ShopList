@@ -87,3 +87,6 @@ xcrun devicectl device process launch --device "$DEVICE_ID" \
 - 新增 UI 文案 → 检查三语键集完全一致并跑 `plutil -lint ShopList/*.lproj/*.strings`。
 - 如实区分“自动化已验证 / 真机已验证 / 模拟测试 / 未测”。未做的测试（如真实在线模型调用、30×3 语准确率）绝不能写成已通过。
 - 若你的改动改变了架构、用户可见行为或里程碑状态，同步更新本文件、`docs/Handoff.md` 和对应 `docs/v2/*` 的实施记录段落（不要悄悄改掉历史设计稿原文让人分不清哪个是当前方案），并在 `.workbuddy/memory/` 当天日志追加简要进度（本机记忆，不入 Git）。
+
+## 最新分支进展（Build 6 M4 候选）
+M3 Build 5 已通过 47 项 Core 测试与双平台编译；签名构建已验证成功，真机待验收。M4 第一个纵向增量实现采购周期/偏好/旅行/在途抑制及历史价格页面，保留旧库兼容；详见 `docs/Handoff.md` §11。后续按 M4/M5/M6 顺序推进，只推 `m3-finalize`，不得未经授权合并 main。
