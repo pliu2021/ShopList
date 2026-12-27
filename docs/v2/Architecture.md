@@ -205,3 +205,10 @@ PDFKit 按页读取文本及位置。文字缺失、顺序错乱、列错位时�
 - `ReminderPolicy` 纯 Swift 计算差异，时间上限20、区域上限10，近相同区域去重，已提交但不在 pending 的一次性通知不自动重发。显式编辑才重启轮次；取消/完成/删除地点会撤销相关请求。权限与排程失败不影响真实采购事务。
 - `ReminderCoordinator` 用 UNCalendarNotificationTrigger（UTC 对应绝对时刻）与 UNLocationNotificationTrigger（仅用户开启 When In Use + 精准定位；无 Always/后台定位），前台/权限变更/计划及旅行编辑时对账。区域提醒没有 OS 可靠的开始/截止日期，保存后立即有效直到第一次进入区域或取消；存在未来旅行暂停时保守延后，回到 App 重新核对。触发延迟必须真机验证。通知不含商品名或地理坐标；点击校验当前计划轮次并进入最新清单。
 - 平台文档：[Schedule local notifications](https://developer.apple.com/documentation/usernotifications/scheduling-a-notification-locally-from-your-app)、[UNLocationNotificationTrigger](https://developer.apple.com/documentation/usernotifications/unlocationnotificationtrigger)。
+
+## 9. M6 发布候选（0.6 Build 9）
+- `OfflineEntry` 为中英法显式采购数量/单位、批量与库存反馈提供确定性离线规则；不访问网络、不执行删除/付款，输入和 Siri 都先生成可审查 ListPlan。保留显式单个名称输入，可在模型不可用或手动选择时使用。
+- `UnitConvert` 统一多语质量、体积及计数包装族，避免把不同包装强行比较。预测每轮缓存标签归一结果，收据与采购验证使用 ID 索引。
+- 包含旧 JSON 快照、磁盘重开/CAS 失败、1000 清单项/10000 实购行/100 合成票据回环测试；合成三语输入与票据测试不等同真实视觉 OCR 或真机性能。
+- 独立分支 CI 的签名工作流增加模拟器编译、ad-hoc 签名、安装/启动、`SHOPLIST_SMOKE_ID` 隔离合成库烟测与截图。脚本无真实账号/API/原件，不安装用户手机。
+- 新增数据与隐私页，明确在线票据直传、模型读取权限、本地与系统备份区别、备份未加密、位置与签名范围。

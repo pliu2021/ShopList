@@ -94,3 +94,5 @@ M3 Build 5 已通过 47 项 Core 测试与双平台编译；签名构建已验�
 Build 7 M4 增量包含 `ShoppingDecision.swift`、`BasketPlanner.swift` 与 `DecisionTests.swift`：门店节奏、整单报价、数量观察、在途分配。签名工作流新增 Core 预检。候选版状态以最新 CI 证据为准。
 
 Build 8 M5 候选包含当地计划/可选提醒及常去门店，见 Handoff §12。Build 7 58 tests + signed iPhone artifact 已通过；Build 8 需 Core + 编译 + 签名继续验核。真正的通知权限、区域触发及延时仅在真机验证。
+
+Build 9 M6 候选：OfflineEntry 三语离线语法、显式单项输入、Siri 降级、UnitConvert 统一、三语合成回归、迁移/大量数据及模拟器启动烟测、隐私页。Build 8 确认 63 项测试、签名 iPhone 构建成功。ReleaseAcceptance.md 记录真机待测，不得宣称已全面发布或无需个人签续期。

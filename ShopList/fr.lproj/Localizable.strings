@@ -511,3 +511,24 @@
 "reminder.state.failed" = "Programmation échouée, plan conservé";
 "reminder.state.completed" = "Terminé";
 "reminder.state.duplicatePlace" = "Un autre rappel est actif à ce lieu";
+
+// M6 offline entry
+"offline.hint" = "ex. 2 L de lait, 6 œufs";
+"offline.help" = "L’analyse hors ligne lit les articles et quantités explicites. Aperçu avant validation, aucune suppression ni paiement.";
+"offline.batch" = "Saisie multiple hors ligne";
+"offline.literal" = "Saisir comme un seul article";
+"offline.literalHelp" = "Enregistre le texte comme un seul nom, sans analyser les quantités.";
+"offline.useAI" = "Passer à l’assistant IA";
+
+// M6 privacy information
+"release.privacy" = "Données et confidentialité";
+"release.localTitle" = "Données locales";
+"release.local" = "Liste, historique, préférences, offres, plans et magasins restent sur l’appareil. Aucun suivi analytique ni synchronisation cloud propre. Fonctions essentielles utilisables hors ligne.";
+"release.backupPrivacy" = "Les sauvegardes peuvent contenir achats, préférences, lieux et tickets selon vos choix. Elles ne sont pas chiffrées ; choisissez un emplacement fiable. La sauvegarde de l’appareil est gérée par Apple.";
+"release.cloudTitle" = "Services de modèles facultatifs";
+"release.cloud" = "Avec un modèle en ligne, les images de tickets et pages PDF rendues sont envoyées directement au service, sans confirmation à chaque import. L’assistant envoie votre saisie ; lire la liste demande une autorisation distincte. Choisissez le mode local pour éviter les requêtes.";
+"release.modelChoice" = "Modèle actuel :";
+"release.credentials" = "Les identifiants API sont conservés dans le trousseau système, exclus des sauvegardes d’achats. Supprimez-les ou déconnectez-vous dans les réglages du modèle.";
+"release.deviceTitle" = "Autorisations et signature";
+"release.permissions" = "Les autorisations sont demandées lors de l’utilisation de la fonction. Saisie et fichiers restent disponibles en cas de refus. La localisation sert aux rappels locaux et n’est pas envoyée aux modèles.";
+"release.signature" = "La signature de développement personnelle expire périodiquement. Renouvelez le profil et installez par-dessus l’app existante, sans la désinstaller pour conserver les données.";

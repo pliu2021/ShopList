@@ -21,10 +21,13 @@ struct AddShoppingItems: AppIntent {
   @Parameter(title: "Items", requestValueDialog: "What do you need?") var text: String
   @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
     let model = try shop()
-    guard ShoppingAssistant.available else { throw ShortcutFailure.noModel }
     let plan: ListPlan
     do {
-      plan = try await ShoppingAssistant.plan(text, book: model.book, store: "", scope: .add)
+      if ShoppingAssistant.available {
+        do { plan = try await ShoppingAssistant.plan(text, book: model.book, store: "", scope: .add) }
+        catch is CancellationError { throw CancellationError() }
+        catch { plan = try OfflineEntry.add(text, book: model.book) }
+      } else { plan = try OfflineEntry.add(text, book: model.book) }
     } catch { throw ShortcutFailure.review }
     guard !plan.edits.isEmpty else { throw ShortcutFailure.review }
     let preview = plan.preview
@@ -68,10 +71,13 @@ struct ReportInventory: AppIntent {
   var text: String
   @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
     let model = try shop()
-    guard ShoppingAssistant.available else { throw ShortcutFailure.noModel }
     let plan: ListPlan
     do {
-      plan = try await ShoppingAssistant.plan(text, book: model.book, store: "", scope: .inventory)
+      if ShoppingAssistant.available {
+        do { plan = try await ShoppingAssistant.plan(text, book: model.book, store: "", scope: .inventory) }
+        catch is CancellationError { throw CancellationError() }
+        catch { plan = try OfflineEntry.inventory(text, book: model.book) }
+      } else { plan = try OfflineEntry.inventory(text, book: model.book) }
     } catch { throw ShortcutFailure.review }
     guard !plan.edits.isEmpty else { throw ShortcutFailure.review }
     let preview = plan.preview

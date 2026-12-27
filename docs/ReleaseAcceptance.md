@@ -1,0 +1,43 @@
+# ShopList 发布候选验收与部署（0.6 Build 9）
+**状态：云端候选，真机尚未完成验收。** 这是分支上的增量交付，不是 App Store 发布；未合并 main。请以当前 CI 的实际证据为准。
+
+## 已有证据
+- M3 Build 5：47 项 Core 测试、iPhone 与 ARM64 模拟器无签名编译、Personal Team codesign 及安装包。[CI](https://github.com/pliu2021/ShopList/actions/runs/52032936714)
+- M4 Build 7：58 项 Core 测试、iPhone 编译、签名 IPA。[CI](https://github.com/pliu2021/ShopList/actions/runs/52034185867)
+- M5 Build 8：63 项 Core 测试、iPhone 编译、签名 IPA。[CI](https://github.com/pliu2021/ShopList/actions/runs/52034669237)
+- M6 Build 9：此版本推送后再记录测试数、模拟器启动/截图、签名安装包。CI 不调用用户线上模型账户。
+
+## 云端复现
+1. GitHub Actions → iOS Signed Build → 当前分支，先运行 SwiftPM Core tests。Secrets 完整/有效时生成签名 IPA 和 .app.zip。
+2. 模拟器 smoke 在独立模拟器中用合成临时 SwiftData 及离线输入，重开库并回读备份，标记 PASS 后截图。非真机实测，不代表完整 XCUITest。
+3. 单测覆盖明确输入的三语合成用例和合成文本层票据；不等于扫描图像的识别率，也不等于 9 种界面/票据语言组合全实测。Astra 视觉模型实际质量由用户验证，不再使用额度。
+4. 性能测试只记录 macOS runner 大量数据回环时间和大小，不能替代 iPhone Air p95 200–250ms 等设备性能指标。
+
+## 真机覆盖安装（保留数据）
+先从原 App 导出备份（如含票据及门店位置，请保存在私人位置）。下载 GitHub Actions 的 ShopList-Xcode27-signed；解压内部 `ShopList-iphoneos-signed-app.zip`。
+```sh
+unzip ShopList-iphoneos-signed-app.zip -d /tmp/shoplist-signed
+xcrun devicectl list devices
+xcrun devicectl device install app --device <DEVICE_IDENTIFIER> /tmp/shoplist-signed/ShopList.app
+xcrun devicectl device process launch --device <DEVICE_IDENTIFIER> com.pengfeiliu.shoplist.dev2026
+```
+签名描述文件必须仍在有效期内，Team 与 Bundle ID 不变。**不得卸载旧包**。免费 Personal Team 版本需定期更新描述文件；参见 `scripts/refresh-personal-team-profile.sh`。签名不等于 App Store 发布。
+
+## 真机验收清单（仅实测后勾选）
+- [ ] 覆盖安装后确认版本、旧清单、历史、票据原件、多币种月支出与备份仍在。未通过立即停止，不清空。
+- [ ] 三语界面、暗色、高对比、最大辅助手段字号与 VoiceOver；旋转、键盘与语音切换不遮挡按钮。
+- [ ] 飞行模式/关闭 Apple Intelligence：手工 + 离线批量新增、采购确认、预测、历史、备份。
+- [ ] Siri 添加/库存/清单/建议和确认取消，锁屏和重启后按系统授权准确反馈。
+- [ ] 相机、相册、PDF 和导入权限拒绝；长票、缺页、取消；重复原件前置去重、补扫不重复计费。
+- [ ] 模拟采购历史/数量、实测库存反馈、推迟/忽略、旅行区间重叠、按店节奏、网购实收/在途和整单报价（运费未知、晚到、规格/币种不同）。
+- [ ] 通知授权/拒绝/撤销；即时未来时间提醒、编辑/取消旧请求、时区切换，点击进入最新清单。
+- [ ] 实际进入门店区域、关精准定位、旅行暂停、出入区域重复：记录 OS 触发及延迟、限制和时间降级。
+- [ ] 使用合成库做完整/轻量备份、截断损坏文件拒绝、清空与恢复（不对真实库做破坏性测试）。
+- [ ] 实际 iPhone Air 上从启动/编辑/滚动/备份到长票峰值内存、p95 本地操作耗时，记录真实数据量与系统版本。
+- [ ] 到期前刷新免费个人描述文件、签名覆盖安装。不自动购买开发者资格。
+
+## 仍存在的明确边界
+- 无实时商家价格抓取；报价由用户提供，历史价格不是实时价格。
+- 采购间隔和数量推算都不是物理库存。区域提醒属一次性、无系统可靠的开始/截止窗口，暂停期间保守延后且需回前台核对。
+- 所有核心数据仍是 SchemaV1 快照，新增字段可选；无不必要的跨 Schema 迁移。长期性能需真机采样。
+- 自用签名产物含 provisioning profile，用户确认允许公开安装包；证书私钥、密码及真实购买资料永不公开。

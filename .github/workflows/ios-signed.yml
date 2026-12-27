@@ -217,4 +217,16 @@ jobs:
         if: ${{ always() }}
         run: |
           security delete-keychain "$RUNNER_TEMP/app-signing.keychain-db" 2>/dev/null || true
-          rm -f "$RUNNER_TEMP/build_certificate.p12" "$RUNNER_TEMP/build_pp.mobileprovision"
+          rm -f "$RUNNER_TEMP/build_certificate.p12" "$RUNNER_TEMP/build_pp.mobileprovision" "$RUNNER_TEMP/profile.mobileprovision" "$RUNNER_TEMP/profile.plist" "$RUNNER_TEMP/entitlements.plist"
+
+      - name: Build and launch synthetic iPhone simulator smoke
+        run: bash scripts/ci-simulator-smoke.sh
+
+      - name: Upload simulator smoke evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShopList-simulator-smoke
+          path: .build/ci/simulator-smoke/*
+          if-no-files-found: warn
+          retention-days: 7

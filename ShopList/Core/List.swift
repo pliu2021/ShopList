@@ -26,13 +26,8 @@ struct Item: Codable, Identifiable, Equatable {
       } && (quantity.isEmpty || quantity.amount != nil)
   }
   private var scale: (String, Decimal) {
-    switch unit.key {
-    case "l", "升", "litre", "liter": ("volume", 1000)
-    case "ml", "毫升": ("volume", 1)
-    case "kg", "公斤", "千克": ("mass", 1000)
-    case "g", "克": ("mass", 1)
-    default: ("unit-" + unit.key, 1)
-    }
+    if !unit.clean.isEmpty, let info = UnitConvert.info(unit) { return (info.family, info.factor) }
+    return ("unit-" + unit.key, 1)
   }
   func merged(with other: Item) -> Item? {
     guard check == nil,

@@ -511,3 +511,24 @@
 "reminder.state.failed" = "安排提醒失败，计划仍已保存";
 "reminder.state.completed" = "已完成";
 "reminder.state.duplicatePlace" = "同一地点已有到店提醒";
+
+// M6 offline entry
+"offline.hint" = "例如：2升牛奶、6个鸡蛋";
+"offline.help" = "离线解析明确商品、数量和单位；始终先预览，不执行删除或支付。";
+"offline.batch" = "离线批量输入";
+"offline.literal" = "作为单个商品名称输入";
+"offline.literalHelp" = "整段文字作为单个名称，不解析数量。";
+"offline.useAI" = "切换到模型助手";
+
+// M6 privacy information
+"release.privacy" = "数据与隐私";
+"release.localTitle" = "本机购物数据";
+"release.local" = "清单、采购历史、偏好、报价、计划和门店位置保存在本机，不使用跟踪分析或自建云同步。离线可使用基本清单、采购、预测和备份。";
+"release.backupPrivacy" = "导出的备份可能包含消费记录、偏好、门店位置及小票原件（取决于选项）。备份不加密，请只保存到可信位置；系统设备备份由 Apple 管理。";
+"release.cloudTitle" = "可选模型服务";
+"release.cloud" = "当你选择在线模型时，导入的票据图片或 PDF 页面图像会直接发送给该服务处理，无逐次确认。普通助手只发送输入；清单读取需单独授权。关闭在线模型可用本机路径。";
+"release.modelChoice" = "当前模型：";
+"release.credentials" = "API 凭据存储于系统钥匙串，不写入购物备份。可在模型设置中删除凭据或退出账号。";
+"release.deviceTitle" = "设备权限与签名";
+"release.permissions" = "相机、语音、定位、通知仅在相应功能使用时申请；拒绝后可手动输入或导入文件。定位用于本机到店通知，不发给模型。";
+"release.signature" = "个人开发者签名会定期到期；请更新描述文件并覆盖安装。不要卸载旧版本，以免丢失本机数据。";

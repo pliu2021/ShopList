@@ -30,20 +30,13 @@ enum PriceInsights {
   // Standard quantity expressed in kg, L or a count. Incompatible dimensions
   // never compare; a missing package quantity cannot be assumed.
   static func scale(_ amount: Decimal, unit: String) -> (Decimal, String)? {
-    switch unit.key {
-    case "kg", "公斤", "千克": return (amount, "kg")
-    case "g", "克": return (amount / 1000, "kg")
-    case "l", "litre", "liter", "升": return (amount, "L")
-    case "ml", "毫升": return (amount / 1000, "L")
-    case "pcs", "pc", "piece", "pièce", "pieces", "pièces", "件", "个", "unit", "unité": return (amount, "pc")
-    default: return nil
-    }
+    UnitConvert.comparableScale(amount, unit: unit)
   }
   static func quantity(_ line: ReceiptLine) -> (Decimal, String)? {
     guard let count = line.quantity.amount else { return nil }
     if let package = line.packageAmount.amount,
       let (normalized, unit) = scale(package, unit: line.packageUnit),
-      line.unit.isEmpty || scale(count, unit: line.unit)?.1 == "pc" {
+      line.unit.isEmpty || UnitConvert.info(line.unit)?.family.hasPrefix("count:") == true {
       return (normalized * count, unit)
     }
     return scale(count, unit: line.unit)

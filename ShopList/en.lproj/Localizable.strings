@@ -511,3 +511,24 @@
 "reminder.state.failed" = "Scheduling failed, plan still saved";
 "reminder.state.completed" = "Completed";
 "reminder.state.duplicatePlace" = "Another arrival reminder is active at this place";
+
+// M6 offline entry
+"offline.hint" = "e.g. 2 L milk, 6 eggs";
+"offline.help" = "Offline parser reads explicit items and quantities. It always previews; it never deletes or pays.";
+"offline.batch" = "Offline batch entry";
+"offline.literal" = "Enter as one literal item";
+"offline.literalHelp" = "Saves the text as a single name without parsing quantities.";
+"offline.useAI" = "Switch to model assistant";
+
+// M6 privacy information
+"release.privacy" = "Data and privacy";
+"release.localTitle" = "Local shopping data";
+"release.local" = "Your list, purchase history, preferences, quotes, plans and saved stores are stored on this device. No analytics or custom cloud sync. Core list, purchases, predictions and backups work offline.";
+"release.backupPrivacy" = "Exported backups can include purchases, preferences, store locations and receipt originals depending on your selection. Backups are not encrypted; use a trusted destination. Apple's device backup is managed by the system.";
+"release.cloudTitle" = "Optional model services";
+"release.cloud" = "When an online model is selected, imported receipt images or rendered PDF pages are sent directly to that service without per-import confirmation. The assistant sends your input; list reading requires separate permission. Choose local mode to avoid model requests.";
+"release.modelChoice" = "Current model:";
+"release.credentials" = "API credentials are stored in the system Keychain and are not included in shopping backups. Remove credentials or sign out in model settings.";
+"release.deviceTitle" = "Device permissions and signing";
+"release.permissions" = "Camera, speech, location and notification permissions are requested when their feature is used. Manual entry and file import remain available after denial. Location is only used for local arrival reminders, not model requests.";
+"release.signature" = "Personal development signing expires periodically. Refresh the profile and install over the existing app; do not uninstall and lose local data.";

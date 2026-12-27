@@ -121,25 +121,37 @@ enum ShoppingPrediction {
   static func events(_ book: Book, now: Date) -> [Event] {
     var result: [Event] = []
     let aliases = book.aliasList
+    let receiptsByID = Dictionary(book.receiptList.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    // Alias/concept resolution is much more expensive than iterating the
+    // history; cache stable label/store combinations for this derived pass.
+    struct IdentitySeed: Hashable { let name: String; let store: String; let category: String; let explicit: String }
+    var cache: [IdentitySeed: Identity] = [:]
+    func identify(_ name: String, store: String, category: String = "", explicit: String = "") -> Identity? {
+      let key = IdentitySeed(name: name, store: store, category: category, explicit: explicit)
+      if let found = cache[key] { return found }
+      let match = identity(name, store: store, category: category, explicit: explicit, aliases: aliases)
+      if let match { cache[key] = match }
+      return match
+    }
     let orderPurchases = Set(book.orderList.compactMap(\.purchaseID))
     for p in book.history where !p.voided && p.date <= now && p.source != "order" && !orderPurchases.contains(p.id) {
       guard let zone = TimeZone(identifier: p.zone) else { continue }
       let day = ShoppingDay(p.date, zone: zone)
       // A receipt's primary confirmed rows are the most precise source for product concepts.
       // Never count secondary evidence as separate shopping.
-      if let receiptID = p.receiptID, let r = book.receipt(receiptID), r.status == .confirmed {
+      if let receiptID = p.receiptID, let r = receiptsByID[receiptID], r.status == .confirmed {
         guard r.datePrecision != "unknown" else { continue }
         for line in r.lines where line.include && line.kind == .product {
           // Unidentified receipt lines can contribute to spend, but not learning.
           guard !line.productKey.isEmpty,
-            let id = identity(line.displayName, store: p.store, category: line.category,
-              explicit: line.productKey, aliases: aliases) else { continue }
+            let id = identify(line.displayName, store: p.store, category: line.category,
+              explicit: line.productKey) else { continue }
           let q = PriceInsights.quantity(line)
           result.append(Event(identity: id, name: line.displayName, store: p.store, day: day, date: p.date, quantity: q?.0, unit: q?.1))
         }
       } else {
         for line in p.lines {
-          guard let id = identity(line.name, store: p.store, category: line.category, aliases: aliases) else { continue }
+          guard let id = identify(line.name, store: p.store, category: line.category) else { continue }
           let q = line.quantity.amount.flatMap { BasketComparison.normalized($0, unit: line.unit) }
           result.append(Event(identity: id, name: line.name, store: p.store, day: day, date: p.date, quantity: q?.0, unit: q?.1))
         }
@@ -148,7 +160,7 @@ enum ShoppingPrediction {
     let voided = Set(book.history.filter(\.voided).map(\.id))
     for order in book.orderList where order.purchaseID.map({ !voided.contains($0) }) ?? true {
       for line in order.lines {
-        guard let id = identity(line.name, store: order.platform, explicit: line.productKey, aliases: aliases) else { continue }
+        guard let id = identify(line.name, store: order.platform, explicit: line.productKey) else { continue }
         // Physical returns reduce the latest received quantities, not financial refunds.
         var returned = order.returns.filter { $0.lineID == line.id && $0.date <= now }
           .compactMap { $0.quantity.amount }.reduce(Decimal(0), +)

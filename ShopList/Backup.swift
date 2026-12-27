@@ -30,6 +30,7 @@ struct Backup: View {
     Form {
       Section {
         Text(L("sensitive"))
+        Text(L("release.backupPrivacy")).font(.footnote).foregroundStyle(.secondary)
         Toggle(L("receipt.includeAssetsInBackup"), isOn: $includeAssets)
         Button(L("export")) {
           do {
@@ -105,6 +106,7 @@ struct Backup: View {
   func summary(_ b: Book) -> String {
     L("list") + " · \(b.visible.count)  " + L("history")
       + " · \(b.history.filter{!$0.voided}.count)  " + L("receipts") + " · \(b.receiptList.count)"
+      + "\n" + L("reminder.plans") + " · \(b.planList.count)  " + L("reminder.places") + " · \(b.placeList.count)"
   }
   func clear() {
     // Never reuse attachments from a previously previewed archive.

@@ -9,6 +9,7 @@ struct QuickEntry: View {
   @State private var error: String?
   @State private var request: UUID?
   @State private var manual = false
+  @State private var literal = false
   @State private var status = ShoppingAssistant.status
   @Environment(\.scenePhase) private var phase
   @State private var detent = PresentationDetent.height(320)
@@ -41,34 +42,34 @@ struct QuickEntry: View {
         } else {
           VoiceComposer(
             text: $name, voiceFirst: voiceFirst && name.isEmpty,
-            placeholder: L(manual ? "name" : "quickHint"),
-            submit: submit, canSubmit: manual || status == .ready)
-          if Provider.current != .apple && !manual {
+            placeholder: L(literal ? "name" : (manual || status != .ready ? "offline.hint" : "quickHint")),
+            submit: submit, canSubmit: true)
+          if Provider.current != .apple && !manual && status == .ready {
             Text(L("source." + Provider.current.rawValue)).font(.caption).foregroundStyle(
               .secondary)
           }
           if let error {
             Text(error).foregroundStyle(.secondary).font(.footnote).padding(.horizontal)
           }
-          if manual {
-            Text(L("noAI")).font(.footnote).foregroundStyle(.secondary).padding(.horizontal)
-          } else if error != nil || status != .ready {
-            if status != .ready {
-              Text(status.message).font(.footnote).foregroundStyle(.secondary).padding(.horizontal)
-              if status == .appDisabled {
-                Button(L("model.enable")) {
-                  UserDefaults.standard.set(true, forKey: "classify")
-                  refresh()
-                }
-              } else {
-                Button(L("retry")) { refresh() }
-              }
-            }
-            Button(L("manual")) {
-              manual = true
-              error = nil
+          if manual || status != .ready {
+            Text(L(literal ? "offline.literalHelp" : "offline.help")).font(.footnote).foregroundStyle(.secondary).padding(.horizontal)
+            Button(L(literal ? "offline.batch" : "offline.literal")) {
+              manual = true; literal.toggle(); error = nil
             }
           }
+          if status == .ready {
+            Button(L(manual ? "offline.useAI" : "offline.batch")) {
+              manual.toggle(); literal = false; error = nil
+            }
+          } else {
+            if status == .appDisabled {
+              Button(L("model.enable")) {
+                UserDefaults.standard.set(true, forKey: "classify")
+                refresh()
+              }
+            } else { Button(L("retry")) { refresh() } }
+          }
+
         }
       }.scrollBounceBehavior(.basedOnSize)
         .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
@@ -117,16 +118,20 @@ struct QuickEntry: View {
   func submit() {
     guard request == nil, !name.clean.isEmpty else { return }
     error = nil
-    if manual {
+    refresh()
+    if literal {
       let item = Item(name: name.clean, store: store)
       guard item.valid else {
         error = L("reviewEntry")
         return
       }
       plan = ListPlan(base: model.book, edits: [.add(item)])
+    } else if manual || status != .ready {
+      do {
+        plan = try OfflineEntry.add(name, book: model.book, store: store)
+        if (plan?.edits.count ?? 0) > 3 { detent = .large }
+      } catch { error = L("reviewEntry") }
     } else {
-      refresh()
-      guard status == .ready else { return }
       request = UUID()
     }
   }

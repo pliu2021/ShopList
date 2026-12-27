@@ -68,6 +68,7 @@ func L(_ key: String) -> String { NSLocalizedString(key, comment: "") }
         #if DEBUG
           ShoppingAssistant.reportIfRequested()
           await DeviceCheck.run()
+          DeviceCheck.smoke()
         #endif
         if !model.ready { model.open() }
       }
@@ -76,7 +77,7 @@ func L(_ key: String) -> String { NSLocalizedString(key, comment: "") }
 }
 enum Panel: Identifiable {
   case edit(Item)
-  case history, share, backup, categories, assistant, receipts, orders, insights, plans
+  case history, share, backup, categories, assistant, receipts, orders, insights, plans, privacy
   var id: String { String(describing: self) }
 }
 struct Home: View {
@@ -172,7 +173,7 @@ struct Home: View {
       }
     }
     .overlay {
-      if rows.isEmpty && suggestions.isEmpty && completed == nil {
+      if rows.isEmpty && suggestions.isEmpty && model.book.orderList.allSatisfy({ $0.inTransitLines.isEmpty }) && completed == nil {
         ContentUnavailableView(L("empty"), systemImage: "basket", description: Text(L("hint")))
       }
     }
@@ -212,6 +213,7 @@ struct Home: View {
         Button(L("categories"), systemImage: "list.bullet") { panel = .categories }
         Button(L("entry"), systemImage: "sparkles") { panel = .assistant }
         Button(L("backup"), systemImage: "externaldrive") { panel = .backup }
+        Button(L("release.privacy"), systemImage: "hand.raised") { panel = .privacy }
       } label: {
         Label(L("menu"), systemImage: "ellipsis.circle")
       }
@@ -310,6 +312,7 @@ struct Home: View {
               case .orders: OrdersView(model: model)
               case .insights: InsightsView(model: model)
               case .plans: PlansView(model: model)
+              case .privacy: PrivacyView()
               case .share: Sharing(rows: rows)
               case .assistant: ProviderSettings()
               case .backup: Backup(model: model)

@@ -509,3 +509,6 @@ xcrun devicectl device copy from --device "$DEVICE_ID" \
 
 ## 12. M5 Build 8 候选（采购计划及主动提醒）
 M4 Build 7 已验证 58 项 Core 测试、iPhone 编译和签名 IPA 生成：[CI](https://github.com/pliu2021/ShopList/actions/runs/52034185867)。M5 新增 `Reminders.swift`、`ReminderCoordinator.swift`、`Plans.swift`、`ReminderTests.swift`，存储计划/常去门店、时间/区域单次触发、权限与旅行降级、稳定 ID、防重及清单路由。三语含位置授权说明。尚未实测真机后台定位通知或时延；区域模式不承诺指定时间窗，旅行暂停保守延后。
+
+## 13. M6 Build 9 发布准备（候选）
+Build 8 63 个 Core 测试、iPhone 编译和签名成功，真机待验收。Build 9 完善无模型输入和 Siri 降级、合成三语及大量数据回归、旧库读取、数据隐私说明；CI 增加模拟器 smoke（隔离合成数据）与证据。用户已确认在线模型识别质量，无需调用其真实模型。最终交付以最新 CI 的确切结果及实际真机未测清单为准，详见 `docs/ReleaseAcceptance.md`。
