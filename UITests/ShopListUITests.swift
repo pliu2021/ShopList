@@ -30,7 +30,15 @@ final class ShopListUITests: XCTestCase {
       field.typeText("2 L Milk")
       let submit = app.buttons["entry.submit"]
       XCTAssertTrue(submit.isEnabled)
-      record("Keyboard overlay")
+      // Measure against the available area above the actual software keyboard,
+      // not the full display (the material's 75% height excludes the keyboard).
+      let keyboard = app.keyboards.firstMatch
+      if keyboard.exists {
+        let usableHeight = keyboard.frame.minY - app.frame.minY
+        XCTAssertGreaterThan(field.frame.minY, app.frame.minY + usableHeight * 0.52)
+        XCTAssertLessThan(field.frame.minY, submit.frame.minY)
+      }
+      record("Keyboard overlay · text in opaque material")
       submit.tap()
       XCTAssertTrue(app.buttons["entry.previewSave"].waitForExistence(timeout: 10))
       record("Edit preview")
@@ -65,6 +73,13 @@ final class ShopListUITests: XCTestCase {
     let transcript = app.descendants(matching: .any)["entry.transcript"].firstMatch
     XCTAssertTrue(transcript.waitForExistence(timeout: 5))
     XCTAssertTrue(transcript.label.contains("2 L Milk"))
+    XCTAssertGreaterThan(transcript.frame.minY, app.frame.minY + app.frame.height * 0.55)
+    XCTAssertLessThan(transcript.frame.minY, stop.frame.minY)
+    XCTAssertFalse(app.keyboards.firstMatch.exists)
+    let voiceAttachment = XCTAttachment(screenshot: app.screenshot())
+    voiceAttachment.name = "Voice overlay · text in opaque material"
+    voiceAttachment.lifetime = .keepAlways
+    add(voiceAttachment)
     XCTAssertTrue(app.buttons["entry.cancel"].exists)
     XCTAssertFalse(app.buttons["entry.submit"].exists)
     XCTAssertFalse(app.textViews["entry.input"].exists)

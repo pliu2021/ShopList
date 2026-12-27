@@ -1,15 +1,19 @@
 # ShopList 跨 Agent 交接文档（当前进展 · 实际方案 vs 设计文档）
 
 > **最后更新**：2026-12-27（GMT+1）
-> **对应版本**：`MARKETING_VERSION = 0.8`，`CURRENT_PROJECT_VERSION = 15`（独立候选；云端验证待 CI；用户已下载 Build 14 并提供实机反馈）
+> **对应版本**：`MARKETING_VERSION = 0.8`，`CURRENT_PROJECT_VERSION = 16`（独立候选；云端验证待 CI；用户已下载 Build 15 并提供实机反馈）
 > **Git 状态更新**：用户授权在 `m3-finalize` 独立分支继续 M3–M6，未合并 main。接手后检查实际 Git 状态，不要 `git checkout --` / `git reset --hard`。
-> **最新证据与真机验收**：[ReleaseAcceptance.md](ReleaseAcceptance.md)。下方过往 Build 4–11 的历史段落和未实现项保留用于追溯，若与 Build 15 当前代码/最新发布记录冲突以后者为准。
+> **最新证据与真机验收**：[ReleaseAcceptance.md](ReleaseAcceptance.md)。下方过往 Build 4–11 的历史段落和未实现项保留用于追溯，若与 Build 16 当前代码/最新发布记录冲突以后者为准。
 > **本文用途**：给任何接手本仓库的 agent（Codex / Claude Code / WorkBuddy / 人类开发者）提供**以代码实测为准**的现状基线，防止被早期“纯离线、多表 SwiftData、OCR+规则为主”的设计稿带偏。
 > 根目录 `AGENTS.md` 是快速入口规则，本文是完整细节。两者均受 Git 跟踪；`.workbuddy/memory/` 被 `.gitignore` 忽略，只对本机当前工作区有效。
 
 ---
 
-## 0.8 Build 15 真机反馈修正（2026-12-27）
+## 0.8 Build 16 输入文本位置微调（2026-12-27）
+
+用户实机检查 Build 15 后要求将语音实时文字和键盘输入文字下移至完全模糊区域。`Home` 基于键盘调整后的可用高度计算材质高度（仍约 75%）及 45% 渐变的结束点，`QuickEntry` 仅在实时输入分支增加对应顶部间距；确认预览、底部按钮、语音无键盘、键盘聚焦、清单、相机和票据识别均保持不变。长文字仍在原滚动容器内，不调用用户在线视觉模型。签名及回归结果以 Build 16 CI 实际证据为准，真机验收须检查短句、多行、键盘弹起及语音无键盘时文字均位于完全模糊区，底部按钮可用。
+
+## 历史：0.8 Build 15 真机反馈修正（2026-12-27）
 
 用户实机检查 Build 14 后要求修正抽屉手势、数量显示与模糊边界。本轮不修改已验证的数据结构或票据识别流程：
 

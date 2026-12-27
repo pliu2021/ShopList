@@ -423,17 +423,32 @@ struct Home: View {
     .overlay(alignment: .bottom) {
       if let mode = inputMode {
         GeometryReader { geometry in
+          // Measure both the editor and its material from the same keyboard-
+          // adjusted available height. The last 55% of the material is fully
+          // opaque in the mask; reserve the faded part above live input text.
+          let availableHeight = geometry.size.height
+          let entryHeight = min(availableHeight, max(240, availableHeight * 0.54))
+          let materialHeight = min(availableHeight, max(280, availableHeight * 0.75))
+          let fadeEnd: CGFloat = 0.45
+          let fullyBlurredHeight = materialHeight * (1 - fadeEnd)
+          // Keep the bottom controls anchored, and give scrollable input the
+          // remaining fully blurred area even when the keyboard reduces height.
+          let inputTopInset = max(0, entryHeight - fullyBlurredHeight)
+          // On compact keyboard/landscape layouts keep the gap small enough
+          // that the scrollable editor retains room above its fixed controls.
+          let inputTopPadding = min(30, max(6, fullyBlurredHeight - 112))
           VStack(spacing: 0) {
             Color.clear.contentShape(Rectangle()).onTapGesture {
               withAnimation(motion) { inputMode = nil }
             }.accessibilityHidden(true)
-            QuickEntry(model: model, store: active, voiceFirst: mode == .voice) {
+            QuickEntry(model: model, store: active, voiceFirst: mode == .voice,
+                       inputTopInset: inputTopInset, inputTopPadding: inputTopPadding) {
               withAnimation(motion) { inputMode = nil }
             }
-            .frame(height: min(geometry.size.height, max(240, geometry.size.height * 0.54)))
+            .frame(height: entryHeight)
             .frame(maxWidth: .infinity)
             // The material extends well above the input surface; the top
-            // 42% gradually fades into the list instead of a short hard edge.
+            // 45% gradually fades into the list instead of a short hard edge.
             .background(alignment: .bottom) {
               Rectangle()
                 .fill(.thinMaterial)
@@ -443,12 +458,12 @@ struct Home: View {
                     .init(color: .black.opacity(0.08), location: 0.11),
                     .init(color: .black.opacity(0.30), location: 0.22),
                     .init(color: .black.opacity(0.67), location: 0.34),
-                    .init(color: .black, location: 0.45),
+                    .init(color: .black, location: fadeEnd),
                     .init(color: .black, location: 1)
                   ], startPoint: .top, endPoint: .bottom)
                 }
-                .frame(height: min(geometry.size.height, max(280, geometry.size.height * 0.75)))
-                .ignoresSafeArea(edges: .bottom)
+                .frame(height: materialHeight)
+                .ignoresSafeArea(.container, edges: .bottom)
                 .allowsHitTesting(false)
             }
             .accessibilityAddTraits(.isModal)

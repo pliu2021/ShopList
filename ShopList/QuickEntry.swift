@@ -6,6 +6,8 @@ struct QuickEntry: View {
   let model: Model
   let store: String
   let onClose: () -> Void
+  let inputTopInset: CGFloat
+  let inputTopPadding: CGFloat
   @State private var voiceMode: Bool
   @State private var name = ""
   @State private var plan: ListPlan?
@@ -15,10 +17,12 @@ struct QuickEntry: View {
   @State private var status = ShoppingAssistant.status
   @Environment(\.scenePhase) private var phase
 
-  init(model: Model, store: String, voiceFirst: Bool, onClose: @escaping () -> Void) {
+  init(model: Model, store: String, voiceFirst: Bool, inputTopInset: CGFloat = 0, inputTopPadding: CGFloat = 30, onClose: @escaping () -> Void) {
     self.model = model
     self.store = store
     self.onClose = onClose
+    self.inputTopInset = inputTopInset
+    self.inputTopPadding = inputTopPadding
     _voiceMode = State(initialValue: voiceFirst)
   }
 
@@ -86,10 +90,11 @@ struct QuickEntry: View {
       } else {
         EntryOverlayComposer(text: $name, voiceMode: voiceMode, placeholder: placeholder,
                              error: error, allowLongReview: true, onCancel: cancel, submit: submit)
+          .padding(.top, inputTopInset)
       }
     }
     .padding(.horizontal, 22)
-    .padding(.top, 30)
+    .padding(.top, plan == nil && request == nil && !failedVoiceReview ? inputTopPadding : 30)
     .padding(.bottom, 12)
     .alert(L("error"), isPresented: Binding(get: { model.failed }, set: { model.failed = $0 })) {
       Button(L("ok")) {}
