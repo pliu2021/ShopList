@@ -1,8 +1,9 @@
 # ShopList 跨 Agent 交接文档（当前进展 · 实际方案 vs 设计文档）
 
 > **最后更新**：2026-12-27（GMT+1）
-> **对应版本**：`MARKETING_VERSION = 0.3`，`CURRENT_PROJECT_VERSION = 4`（M3 代码已完成并覆盖安装到真机）
-> **Git 状态更新**：Build 4 已由用户提交并推送到 `main`（`c7f95ce`），Build 5 收尾使用独立分支；接手后按实际 Git 状态检查，不要 `git checkout --` / `git reset --hard`。
+> **对应版本**：`MARKETING_VERSION = 0.6`，`CURRENT_PROJECT_VERSION = 12`（独立分支 M3–M6 候选；云端 Core、iPhone 签名及模拟器烟测通过；用户真机尚未完成验收）
+> **Git 状态更新**：用户授权在 `m3-finalize` 独立分支继续 M3–M6，未合并 main。接手后检查实际 Git 状态，不要 `git checkout --` / `git reset --hard`。
+> **最新证据与真机验收**：[ReleaseAcceptance.md](ReleaseAcceptance.md)。下方过往 Build 4–11 的历史段落和未实现项保留用于追溯，若与 Build 12 当前代码/最新发布记录冲突以后者为准。
 > **本文用途**：给任何接手本仓库的 agent（Codex / Claude Code / WorkBuddy / 人类开发者）提供**以代码实测为准**的现状基线，防止被早期“纯离线、多表 SwiftData、OCR+规则为主”的设计稿带偏。
 > 根目录 `AGENTS.md` 是快速入口规则，本文是完整细节。两者均受 Git 跟踪；`.workbuddy/memory/` 被 `.gitignore` 忽略，只对本机当前工作区有效。
 
@@ -514,3 +515,6 @@ M4 Build 7 已验证 58 项 Core 测试、iPhone 编译和签名 IPA 生成：[C
 Build 8 63 个 Core 测试、iPhone 编译和签名成功，真机待验收。Build 9 完善无模型输入和 Siri 降级、合成三语及大量数据回归、旧库读取、数据隐私说明；CI 增加模拟器 smoke（隔离合成数据）与证据。用户已确认在线模型识别质量，无需调用其真实模型。最终交付以最新 CI 的确切结果及实际真机未测清单为准，详见 `docs/ReleaseAcceptance.md`。
 
 Build 10 修复 Build 9 两条离线输入解析边界问题并补充回归，加入 XCUITest target/共享 scheme 和模拟器隔离库，待 Core + iPhone 签名 + 模拟器 smoke + UI 测试实际运行。
+
+## 14. Build 12 云端结项（2026-12-27）
+M4/M5/M6 代码完成本轮独立分支交付。70 项 Core、90 三语输入、30 合成票据、1000/10000/100 合成大数据往返、iPhone 签名与 iPhone Air 模拟器实际烟测通过。XCUITest 目标编译、启动、输入成功，元素查询阶段超时，完整 UI 用例未通过。最终签名包、详细证据及真机检查清单见 [ReleaseAcceptance.md](ReleaseAcceptance.md)。PR #1 未合并，后续仅按用户授权推进。

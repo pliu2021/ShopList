@@ -1,11 +1,11 @@
-# ShopList 发布候选验收与部署（0.6 Build 9）
+# ShopList 发布候选验收与部署（0.6 Build 12）
 **状态：云端候选，真机尚未完成验收。** 这是分支上的增量交付，不是 App Store 发布；未合并 main。请以当前 CI 的实际证据为准。
 
 ## 已有证据
 - M3 Build 5：47 项 Core 测试、iPhone 与 ARM64 模拟器无签名编译、Personal Team codesign 及安装包。[CI](https://github.com/pliu2021/ShopList/actions/runs/52032936714)
 - M4 Build 7：58 项 Core 测试、iPhone 编译、签名 IPA。[CI](https://github.com/pliu2021/ShopList/actions/runs/52034185867)
 - M5 Build 8：63 项 Core 测试、iPhone 编译、签名 IPA。[CI](https://github.com/pliu2021/ShopList/actions/runs/52034669237)
-- M6 Build 9：此版本推送后再记录测试数、模拟器启动/截图、签名安装包。CI 不调用用户线上模型账户。
+- M6 Build 12：最终代码候选的自动化证据见下方结项记录。CI 不调用用户线上模型账户。
 
 ## 云端复现
 1. GitHub Actions → iOS Signed Build → 当前分支，先运行 SwiftPM Core tests。Secrets 完整/有效时生成签名 IPA 和 .app.zip。
@@ -53,3 +53,18 @@ Build 10 的 Core 回归已成功：70 项测试函数（含参数化样例）�
 
 ### Simulator regression workflow separation (Build 12 unchanged)
 Build 12's signed device artifact was generated successfully, but combined simulator/UI step ran until the 30-minute job cancellation; GitHub's cancelled job currently exposes no logs/evidence blob. This does not establish that the smoke marker or XCUITest passed. Split CI into independent `iOS Signed Build` and `iOS Simulator Regression` jobs: upload smoke proof immediately, then independently build/run the isolated UI runner with bounded timeouts. App source and Build 12 device version unchanged; no signing credentials in simulator workflow.
+
+## 2026-12-27 03:42（巴黎时间）云端结项记录：0.6 Build 12
+应用代码基线 `278a098be4b5be7528ee8de9be7992ecdbd301f8`，CI 拆分与验证提交 `ef86b4a446426bd814d410e1ecb8efdee443497b`；PR #1 为草稿，main 未改动。随后的文档更改不影响二进制。
+
+| 检查项 | 实际证据 | 结果 |
+| --- | --- | --- |
+| SwiftPM Core | [签名 CI run 52043282834](https://github.com/pliu2021/ShopList/actions/runs/52043282834) | 70 个测试函数通过；包含三语 90 条输入与 30 个合成文本层票据样例 |
+| 大量数据 | 同上 | 1000 清单项 / 10000 实购明细 / 100 合成票据快照，回读一致；3,244,378 bytes / 0.323174625 秒（Mac CI runner，**非 iPhone p95**） |
+| iPhone SDK 编译、codesign | 同上 | Build 12 编译并签名验证通过 |
+| 个人签安装包 | [ShopList-Xcode27-signed](https://github.com/pliu2021/ShopList/actions/runs/52043282834/artifacts/17949760490) | IPA + .app.zip 均上传；描述文件到 2027-01-02 15:52 巴黎时间，Artifact 7 天有效 |
+| 模拟器 smoke | [独立模拟器 CI](https://github.com/pliu2021/ShopList/actions/runs/52043282998) / [截图和 marker](https://github.com/pliu2021/ShopList/actions/runs/52043282998/artifacts/17949915027) | iPhone Air 模拟器编译、安装、启动，实际 PASS offline entry storage reopen backup |
+| XCUITest runner | 同上 | 编译通过，真模拟器上实际开始测试、打开键盘面板并输入 2 L Milk；等待 entry.submit 元素查询时执行卡住，15 分钟 step 超时，**没有端到端通过** |
+| UI 中断证据 | [xcresult](https://github.com/pliu2021/ShopList/actions/runs/52043282998/artifacts/17950481720) | 保留；不是通过凭据。模拟器 UI 基础交互需真机再验收，不能宣称完整 UI 自动用例通过。 |
+
+M0–M6 功能代码已完成本轮增量交付，仍称为**可安装发布候选**而不是正式经过全面真机测试的版本。保留 UI 测试以便在有稳定 Xcode/模拟器环境时复跑。云端测试不使用真实模型账户，不用真实小票，不覆盖安装用户 iPhone。签名包只适用注册设备；不要卸载旧包。如果用户发现真机故障，记录具体输入/系统状态后继续修复，不擅自删除数据。

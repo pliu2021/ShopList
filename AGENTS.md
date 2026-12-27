@@ -6,7 +6,7 @@
 
 ## 0. 接手前三件事（必做）
 
-1. 运行 `git status --short` 和 `git log --oneline -5`。**M3 build 4 已提交到 main（基线 `c7f95ce`）；build 5 的收尾在独立分支，先按实际 Git 状态判断。**不要执行 `git reset --hard`、`git checkout --` 或删除未跟踪文件。
+1. 运行 `git status --short` 和 `git log --oneline -5`。**M3–M6 的 0.6 Build 12 候选位于独立分支 `m3-finalize`；用户未授权合并 main，先核查实际 Git 状态。**不要执行 `git reset --hard`、`git checkout --` 或删除未跟踪文件。
 2. 阅读 [`docs/Handoff.md`](docs/Handoff.md) 的 **§1 文档优先级**、**§3 设计文档 vs 实际方案差异表**、**§5 已知接线缺陷与坑**。
 3. 未经用户明确要求，**不要 `git commit` / `git push`，不要卸载手机上的 App，不要删除或外发用户的票据与数据库**。
 
@@ -21,6 +21,8 @@
 5. `iPhone_Shopping_Assistant_PRD.md`（其中 **§7 周期预测算法**和 **§11 测试矩阵**仍是 M4 的规格参考，其他技术选型描述多已过时）。
 
 ## 2. 当前进度快照（2026-12-27）
+
+**最新：0.6 Build 12（M3–M6 候选）已通过 70 个 Core 测试、iPhone 签名包、模拟器实际安装/启动/隔离烟测。** M4 周期、偏好、旅行、库存、历史价格、整单比较与在途覆盖；M5 本地采购计划/提醒；M6 离线输入、隐私、备份迁移与模拟器回归均已实现。真机尚需逐项验收。以 [ReleaseAcceptance.md](docs/ReleaseAcceptance.md) 最新证据为准；下方旧版快照仅用于追溯历史。
 
 > **Build 5 收尾更新（独立候选分支，尚未部署真机）**：前置原始输入哈希去重、批量默认历史、轻量备份、附件恢复隔离与失败回滚、清空和复识别接线已实现，新增 5 个回归测试。Build 4 的用户已明确确认 GPT-6.3 Astra 在线视觉识别质量；本轮不再调用其模型额度。以 GitHub Actions 当前分支结果核验自动测试，真机覆盖安装仍需用户本机完成。下方 Build 4 记录为历史基线。
 
@@ -39,7 +41,7 @@
   - `Book.visible` 按 `received[item.revision]` 扣减；`Book.save(item)` 会刷新 `revision`（手改新 revision 不应被旧票据覆盖）。确认票据只扣 `visible`，**不会把临时购买加回 `items` 待购清单**。
   - `Model.transact(remember: false)` 一旦产生实际变更会把单步 `undo` 置为 `nil`。
 - **`ShopList/Core/` 必须保持跨平台纯 Swift**：SwiftPM target `ShopCore` 路径就是 `ShopList/Core` 且**无 `exclude`**，目录下每个 `.swift` 都在 macOS 上随 `swift test` 编译。严禁在 `Core/` 引 `UIKit` / `SwiftUI` / `Vision` / `PDFKit` / `VisionKit` / `FoundationModels` / `PhotosUI`（这些只能放 `ShopList/Receipt/` 或根目录 iOS 文件）。
-- **Xcode 工程自动同步文件**：使用 `PBXFileSystemSynchronizedRootGroup`，在 `ShopList/` 下新建 `.swift` 文件会自动加入 App target，不需要手改 `project.pbxproj` 文件列表。工程**只有一个 App target**（测试靠 SwiftPM 在 macOS 跑，测不到 UIKit/SwiftUI 视图）。
+- **Xcode 工程自动同步文件**：使用 `PBXFileSystemSynchronizedRootGroup`，在 `ShopList/` 下新建 `.swift` 文件会自动加入 App target，不需要手改 `project.pbxproj` 文件列表。工程包含 App target 与隔离的 `ShopListUITests` target；Core SwiftPM 与模拟器 UI 回归分别执行。
 - **默认模型供应商代码里是 `.apple`**（`UserDefaults["provider"]` 未设置时），不是在线模型——排查“为什么票据没发给视觉模型”时先查这个和 `chatGPT.model` / Keychain endpoint 配置。
 - **金额与数量**：金额一律 `Int64` 最小货币单位（`Money.minor` 严格解析，超小数位返回 nil 不四舍五入），禁止 Double 累加；包装规格（`packageAmount`/`packageUnit`）不等于购买数量（`quantity`/`unit`）；优惠汇总与 `couponDetail` 明细通过 `duplicateDiscountIDs` 去重只扣一次；会员奖励/余额与 `payment`/`change` 不是商品。
 - **模型安全契约**：`RemoteReceipt` 工具只有 `submitReceipt`，`additionalProperties: false` 且自定义 `Decodable` 拒绝白名单外字段；`page` 必须在当前块白名单内；发给模型的在线请求里**不能混入本机 `localText`（OCR/PDF 文本）**。不要把金额校验放宽去迁就模型幻觉。

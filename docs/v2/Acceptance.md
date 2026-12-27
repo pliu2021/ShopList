@@ -198,3 +198,6 @@ Build 7 的 signed workflow 52034185867 实测 58 项测试通过、iPhone 编�
 
 ## 9. M6 Build 9 候选
 Build 8 已实测 63 项 Core 测试通过、iPhone SDK 编译、codesign 与签名包成功：[CI](https://github.com/pliu2021/ShopList/actions/runs/52034669237)。Build 9 新增 30×3 语明确定量/普通短句、10×3 语合成文本层票据、磁盘迁移/CAS/大量数据回环及模拟器烟测；实际运行结果见最新 CI，不用用户已验证的在线模型额度。模拟器启动不能替代物理位置触发、Siri、相机、真实权限或大字体/VoiceOver 审计。
+
+## 10. 最终云端候选结项
+0.6 Build 12：70 个 Core 测试函数（90 个三语输入参数样例、30 个合成文本层票据）、大量合成数据备份往返、iPhone 签名及模拟器真实启动烟测均通过。XCUITest runner 编译成功，但完整 UI 流程执行超时，不能算通过；实际物理设备的定位、通知、Siri、相机、无障碍、性能、覆盖安装仍需验证。证据与清单见 [ReleaseAcceptance.md](../ReleaseAcceptance.md)。
