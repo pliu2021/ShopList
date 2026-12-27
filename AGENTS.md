@@ -92,3 +92,5 @@ xcrun devicectl device process launch --device "$DEVICE_ID" \
 M3 Build 5 已通过 47 项 Core 测试与双平台编译；签名构建已验证成功，真机待验收。M4 第一个纵向增量实现采购周期/偏好/旅行/在途抑制及历史价格页面，保留旧库兼容；详见 `docs/Handoff.md` §11。后续按 M4/M5/M6 顺序推进，只推 `m3-finalize`，不得未经授权合并 main。
 
 Build 7 M4 增量包含 `ShoppingDecision.swift`、`BasketPlanner.swift` 与 `DecisionTests.swift`：门店节奏、整单报价、数量观察、在途分配。签名工作流新增 Core 预检。候选版状态以最新 CI 证据为准。
+
+Build 8 M5 候选包含当地计划/可选提醒及常去门店，见 Handoff §12。Build 7 58 tests + signed iPhone artifact 已通过；Build 8 需 Core + 编译 + 签名继续验核。真正的通知权限、区域触发及延时仅在真机验证。

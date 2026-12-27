@@ -89,6 +89,8 @@ struct Book: Codable, Equatable {
   var preferences: [ProductPreference]?
   var shoppingPauses: [ShoppingPause]?
   var basketQuotes: [BasketQuote]?
+  var shoppingPlaces: [ShoppingPlace]?
+  var shoppingPlans: [ShoppingPlan]?
   // Group by demand revision so corrections cannot consume a later manual edit.
   var visible: [Item] {
     var received: [UUID: Decimal] = [:]
@@ -194,7 +196,10 @@ struct Book: Codable, Equatable {
     guard preferenceList.count <= 50_000, Set(preferenceList.map(\.key)).count == preferenceList.count,
       preferenceList.allSatisfy(\.valid), pauseList.count <= 1_000,
       Set(pauseList.map(\.id)).count == pauseList.count, pauseList.allSatisfy(\.valid),
-      quoteList.count <= 500, Set(quoteList.map(\.id)).count == quoteList.count, quoteList.allSatisfy(\.valid)
+      quoteList.count <= 500, Set(quoteList.map(\.id)).count == quoteList.count, quoteList.allSatisfy(\.valid),
+      placeList.count <= 50, Set(placeList.map(\.id)).count == placeList.count, placeList.allSatisfy(\.valid),
+      planList.count <= 200, Set(planList.map(\.id)).count == planList.count, planList.allSatisfy(\.valid),
+      planList.allSatisfy({ plan in plan.placeID.map { id in placeList.contains { $0.id == id } } ?? true })
     else { throw ListError.corrupt }
     try validateExtensions()
   }

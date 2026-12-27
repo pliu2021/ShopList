@@ -199,3 +199,9 @@ PDFKit 按页读取文本及位置。文字缺失、顺序错乱、列错位时�
 - 显式填写余量与单位、确认日常正常消耗后，以至少三个相容且波动不超过 25% 的购买间隔估算耗尽日。只展示实测当日余量和估算日期，而非虚构当前库存。无可靠证据返回周期模式。
 - `BasketComparison` 仅使用用户对已需商品添加的可比报价，按整包装计算、同一卖家运费仅计一次、排除晚到和不同币种，未知价格条件明确标注。最多12项、有界枚举；不是实时比价或全局最优承诺。报价绑定需求 revision，避免手改规格后自动复用；可随 Book 备份。
 - `transitCoverage` 按同商品、可换算单位分配在途量，一次分配、底层需求不删，首页显示覆盖提示。预测首页卡异步计算。CI 签名流程先跑 Core 测试，确保失败不发布签名产物。
+
+## 8. M5 本地计划与提醒（0.5 Build 8 候选）
+- Book 增加可选 `shoppingPlaces` 和 `shoppingPlans`（上限 50/200）；同一计划保存时更新 revision，使稳定 notification ID 按计划轮次唯一。位置只有用户明确保存时记录，本地备份可能包含这些字段；不进入模型。
+- `ReminderPolicy` 纯 Swift 计算差异，时间上限20、区域上限10，近相同区域去重，已提交但不在 pending 的一次性通知不自动重发。显式编辑才重启轮次；取消/完成/删除地点会撤销相关请求。权限与排程失败不影响真实采购事务。
+- `ReminderCoordinator` 用 UNCalendarNotificationTrigger（UTC 对应绝对时刻）与 UNLocationNotificationTrigger（仅用户开启 When In Use + 精准定位；无 Always/后台定位），前台/权限变更/计划及旅行编辑时对账。区域提醒没有 OS 可靠的开始/截止日期，保存后立即有效直到第一次进入区域或取消；存在未来旅行暂停时保守延后，回到 App 重新核对。触发延迟必须真机验证。通知不含商品名或地理坐标；点击校验当前计划轮次并进入最新清单。
+- 平台文档：[Schedule local notifications](https://developer.apple.com/documentation/usernotifications/scheduling-a-notification-locally-from-your-app)、[UNLocationNotificationTrigger](https://developer.apple.com/documentation/usernotifications/unlocationnotificationtrigger)。

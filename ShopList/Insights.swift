@@ -10,6 +10,7 @@ struct InsightsView: View {
   @State private var showTravel = false
   @State private var showPrices = false
   @State private var showBasket = false
+  @State private var draftPlan: ShoppingPlan?
 
   var forecasts: [PurchasePrediction] { ShoppingPrediction.predictions(in: model.book, now: now) }
   var body: some View {
@@ -41,6 +42,10 @@ struct InsightsView: View {
                 .font(.caption).foregroundStyle(.secondary)
               } else { Text(L("insights.reason.insufficient")).font(.caption).foregroundStyle(.secondary) }
               Text("\(rhythm.regularDays.count) " + L("decision.regularVisits")).font(.caption).foregroundStyle(.secondary)
+              Button(L("reminder.new")) {
+                let target = rhythm.nextDay?.date(in: .current).addingTimeInterval(17 * 3600) ?? Date().addingTimeInterval(3600)
+                draftPlan = ShoppingPlan(store: rhythm.store, plannedAt: max(target, Date().addingTimeInterval(3600)))
+              }.buttonStyle(.borderless)
             }
           }
         }
@@ -64,6 +69,7 @@ struct InsightsView: View {
     .sheet(isPresented: $showTravel) {
       NavigationStack { TravelPausesView(model: model, start: pauseStart, end: pauseEnd) }
     }
+    .sheet(item: $draftPlan) { plan in NavigationStack { PlanEditor(model: model, plan: plan) } }
     .sheet(isPresented: $showBasket) { NavigationStack { BasketPlanner(model: model) } }
     .sheet(isPresented: $showPrices) {
       NavigationStack { PriceHistoryView(book: model.book) }

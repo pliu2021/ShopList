@@ -21,6 +21,7 @@ func L(_ key: String) -> String { NSLocalizedString(key, comment: "") }
       let storage = try Storage(url: dir.appending(path: "ShopList.store"))
       book = try storage.load()
       db = storage
+      Task { await ReminderCoordinator.shared.sync() }
     } catch { failed = true }
   }
   @discardableResult func transact(remember: Bool = true, _ change: (inout Book) throws -> Void) throws
@@ -32,7 +33,9 @@ func L(_ key: String) -> String { NSLocalizedString(key, comment: "") }
     guard next != book else { return true }
     try db.commit(next, replacing: book)
     undo = remember ? book : nil
+    let remindersChanged = book.planList != next.planList || book.placeList != next.placeList || book.pauseList != next.pauseList
     book = next
+    if remindersChanged { Task { await ReminderCoordinator.shared.sync() } }
     return true
   }
   @discardableResult func update(remember: Bool = true, _ change: (inout Book) throws -> Void)
@@ -47,6 +50,7 @@ func L(_ key: String) -> String { NSLocalizedString(key, comment: "") }
   }
 }
 @main struct ShopListApp: App {
+  @UIApplicationDelegateAdaptor(ShoppingAppDelegate.self) private var delegate
   @State private var model = Model.shared
   var body: some Scene {
     WindowGroup {
@@ -72,12 +76,13 @@ func L(_ key: String) -> String { NSLocalizedString(key, comment: "") }
 }
 enum Panel: Identifiable {
   case edit(Item)
-  case history, share, backup, categories, assistant, receipts, orders, insights
+  case history, share, backup, categories, assistant, receipts, orders, insights, plans
   var id: String { String(describing: self) }
 }
 struct Home: View {
   @Bindable var model: Model
   @State private var panel: Panel?
+  @State private var reminders = ReminderCoordinator.shared
   private enum InputMode: String, Identifiable {
     case voice, keyboard
     var id: String { rawValue }
@@ -202,6 +207,7 @@ struct Home: View {
         Button(L("receipts"), systemImage: "doc.viewfinder") { panel = .receipts }
         Button(L("orders"), systemImage: "shippingbox") { panel = .orders }
         Button(L("insights.title"), systemImage: "lightbulb") { panel = .insights }
+        Button(L("reminder.plans"), systemImage: "bell") { panel = .plans }
         Button(L("history"), systemImage: "clock") { panel = .history }
         Button(L("categories"), systemImage: "list.bullet") { panel = .categories }
         Button(L("entry"), systemImage: "sparkles") { panel = .assistant }
@@ -273,7 +279,18 @@ struct Home: View {
           suggestions = calculated
         }
         .onChange(of: scenePhase) { _, phase in
-          if phase == .active { forecastDay = ShoppingDay(Date(), zone: .current) }
+          if phase == .active {
+            forecastDay = ShoppingDay(Date(), zone: .current)
+            Task { await reminders.sync() }
+          }
+        }
+        .onChange(of: reminders.openedPlan, initial: true) { _, planID in
+          if let planID, let plan = model.book.planList.first(where: { $0.id == planID && !$0.completed }),
+            plan.requestID == reminders.openedRequest {
+            filter = plan.store
+            panel = nil
+          }
+          reminders.openedPlan = nil
         }
         .sheet(item: $inputMode) { mode in
           QuickEntry(model: model, store: active, voiceFirst: mode == .voice)
@@ -292,6 +309,7 @@ struct Home: View {
               case .receipts: ReceiptCenterView(model: model)
               case .orders: OrdersView(model: model)
               case .insights: InsightsView(model: model)
+              case .plans: PlansView(model: model)
               case .share: Sharing(rows: rows)
               case .assistant: ProviderSettings()
               case .backup: Backup(model: model)

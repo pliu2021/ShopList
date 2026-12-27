@@ -506,3 +506,6 @@ xcrun devicectl device copy from --device "$DEVICE_ID" \
 
 ### M4 Build 7 第二增量（候选）
 已接入门店周期、库存观察（实际值与估算耗尽日期区分）、采购整单报价比较及在途覆盖提示；用户手工报价可随备份保留，旧库字段保持可选。首页出现预计补货入口，并采用后台派生计算。新增 5 个 Core 测试。下一步等待 CI 后补充失效用例/最终 M4 检查，并加入 M5 通知与计划。
+
+## 12. M5 Build 8 候选（采购计划及主动提醒）
+M4 Build 7 已验证 58 项 Core 测试、iPhone 编译和签名 IPA 生成：[CI](https://github.com/pliu2021/ShopList/actions/runs/52034185867)。M5 新增 `Reminders.swift`、`ReminderCoordinator.swift`、`Plans.swift`、`ReminderTests.swift`，存储计划/常去门店、时间/区域单次触发、权限与旅行降级、稳定 ID、防重及清单路由。三语含位置授权说明。尚未实测真机后台定位通知或时延；区域模式不承诺指定时间窗，旅行暂停保守延后。

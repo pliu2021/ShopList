@@ -192,3 +192,6 @@ xcrun devicectl device process launch --device <CoreDevice Identifier> com.pengf
 
 ### 7.1 Build 7 候选
 新增门店小额补货过滤、整单运费/包装/未知时效/币种、真实余量与非囤货约束、在途量不重复分配及报价备份 5 项测试。Build 6 的 signed run 52033519278 已生成签名 IPA；其 PR Core 回归截至推进 Build 7 时仍排队，最新 Build 7 将测试与签名放同一工作流。尚不能视作 M4 全量真机验收。
+
+## 8. M5 Build 8 候选
+Build 7 的 signed workflow 52034185867 实测 58 项测试通过、iPhone 编译和 codesign 成功、产物已生成；PR 模拟器工作流仍排队。Build 8 增加 5 项纯 Swift 提醒策略测试（一次性去重、取消、权限拒绝、旅行暂停、编辑、过期、上限、区域去重和备份）。待 CI 完成后记录实际结果。A20–22、A46 的真实系统权限、后台进入区域、实际延迟及点击路由仍需要 iPhone Air 真机逐项验证。
