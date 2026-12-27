@@ -378,3 +378,7 @@
 "receipt.viewOriginal" = "查看原件（可缩放）";
 "receipt.viewPurchase" = "查看关联采购记录";
 "receipts" = "票据与导入";
+"receipt.batchDefaultHistory" = "多张图片或多个文件默认按历史票据分别导入；如有需要，可明确选择模式或开启合并图片。";
+"receipt.reparseConfirm" = "重新识别并替换草稿？";
+"receipt.reparseReplace" = "重新识别并替换";
+"receipt.reparseReplaceMessage" = "重新识别会替换当前草稿及手动修改；原件与已入账采购不会改变。";

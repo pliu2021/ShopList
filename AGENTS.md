@@ -6,7 +6,7 @@
 
 ## 0. 接手前三件事（必做）
 
-1. 运行 `git status --short` 和 `git log --oneline -5`。**当前 M3（版本 0.3 build 4）的所有代码改动都尚未 commit**（基线提交 `86a5348`）。不要执行 `git reset --hard`、`git checkout --` 或删除未跟踪文件。
+1. 运行 `git status --short` 和 `git log --oneline -5`。**M3 build 4 已提交到 main（基线 `c7f95ce`）；build 5 的收尾在独立分支，先按实际 Git 状态判断。**不要执行 `git reset --hard`、`git checkout --` 或删除未跟踪文件。
 2. 阅读 [`docs/Handoff.md`](docs/Handoff.md) 的 **§1 文档优先级**、**§3 设计文档 vs 实际方案差异表**、**§5 已知接线缺陷与坑**。
 3. 未经用户明确要求，**不要 `git commit` / `git push`，不要卸载手机上的 App，不要删除或外发用户的票据与数据库**。
 
@@ -22,12 +22,14 @@
 
 ## 2. 当前进度快照（2026-12-27）
 
+> **Build 5 收尾更新（独立候选分支，尚未部署真机）**：前置原始输入哈希去重、批量默认历史、轻量备份、附件恢复隔离与失败回滚、清空和复识别接线已实现，新增 5 个回归测试。Build 4 的用户已明确确认 GPT-6.3 Astra 在线视觉识别质量；本轮不再调用其模型额度。以 GitHub Actions 当前分支结果核验自动测试，真机覆盖安装仍需用户本机完成。下方 Build 4 记录为历史基线。
+
 - **M0–M2 已完成并在真机演进**：单清单（分类/商店筛选/购物篮 `check` 令牌/无票结账/部分购买余量/历史更正/软撤销 `voided`/单步内存 undo/纯文本分享）+ App Intents 5 个 + 语音听写 + 多模型助手（`Provider`：`.apple` 端侧 / `.custom` OpenAI 兼容 API / `.chatGPT` ChatGPT 账号 OAuth，工具调用预览后写入、`readList` 默认关）。
 - **M3 代码已完成**：票据/PDF 四路导入（文档相机/相册/文件/粘贴）、**在线视觉模型直读页面 JPEG（导入即上传、无确认弹窗）** + 本机 PDF 文本层/Vision OCR 仅做本地金额交叉核对（`crossChecked`）、本地规则 `ReceiptParser` 兜底、对账与优惠三重去重（只扣一次）、包装规格与购买数量分离、三级防重、无票补扫（保 ID/revision）、50 概念三语别名与变体守卫、多币种历史与月支出、网购订单状态机（手动/粘贴录入，报价/付款/发货/签收/取消/退款/实物退回/后补发票）、含附件备份容器 `SLBK2001`（兼容旧 `.shoplist`）。
 - **自动入账默认关**：影子评估标签展示在核对页；仅手动开启 `receiptAutoPost` 且全项通过才对 `current` 模式票据自动入账。
 - **M4（统计周期预测/偏好/旅行/比价）未开发**（现有 `suggestedNames` 只是手工“用完”反馈减后续同名购买，不是预测）；**M5（时间/地理围栏通知）未开发**（无 UserNotifications/CoreLocation 代码和权限）。
 - **手机当前状态**：已用同一 Bundle ID `com.pengfeiliu.shoplist.dev2026`（Team `GS7W3VL28V`）把 **0.3 (4)** 覆盖安装到 `Pengfei_iPhone`（iPhone Air，iOS 27.3）并启动验证，旧数据（9 待购、1 历史）只读核对完好。免费个人签 7 天，当前描述文件到 **2027-01-02**。
-- **已验证 vs 未验证**：`swift test` **42/42** 通过；真机覆盖安装与旧库兼容已验证。**在线视觉模型真实账号上传 0 次实测**；30×3 语票据集与召回率/准确率指标未测；Siri 真机路由与锁屏、相机权限拒绝、VoiceOver/大字体未手测。
+- **已验证 vs 未验证**：`swift test` **42/42** 通过；真机覆盖安装与旧库兼容已验证。**交接时在线视觉模型真实账号上传 0 次实测（之后用户已用 Astra 验证质量，量化验收未测）**；30×3 语票据集与召回率/准确率指标未测；Siri 真机路由与锁屏、相机权限拒绝、VoiceOver/大字体未手测。
 
 ## 3. 架构铁律与高频踩坑点
 
@@ -42,7 +44,7 @@
 - **金额与数量**：金额一律 `Int64` 最小货币单位（`Money.minor` 严格解析，超小数位返回 nil 不四舍五入），禁止 Double 累加；包装规格（`packageAmount`/`packageUnit`）不等于购买数量（`quantity`/`unit`）；优惠汇总与 `couponDetail` 明细通过 `duplicateDiscountIDs` 去重只扣一次；会员奖励/余额与 `payment`/`change` 不是商品。
 - **模型安全契约**：`RemoteReceipt` 工具只有 `submitReceipt`，`additionalProperties: false` 且自定义 `Decodable` 拒绝白名单外字段；`page` 必须在当前块白名单内；发给模型的在线请求里**不能混入本机 `localText`（OCR/PDF 文本）**。不要把金额校验放宽去迁就模型幻觉。
 - **本地化是经典 `.strings`（不是 `.xcstrings`）**：`zh-Hans` / `en` / `fr` 各三个文件（`Localizable.strings`、`InfoPlist.strings`、`AppShortcuts.strings`）。新增 UI 文案键必须三语同步添加，`L()` 找不到键会直接显示 key。`category` slug（`dairy`/`produce`/`pantry` 等）本身也是 `Localizable.strings` 的键。
-- **已知的未修接线问题（详见 `docs/Handoff.md` §5）**：
+- **Build 4 的接线问题（Build 5 已处理 1–4，详见 `docs/Handoff.md` 的最新收尾记录）**：
   1. `ReceiptCenterView.processBundles` **先调模型上传解析，后查硬重复**（重复 PDF 会白花 token）；
   2. 备份页 `backupIncludeAssets` 开关**没传进 `BackupArchive.encode`**（关闭开关目前仍会导出原件）；
   3. 备份页「清空」复用 `restoreArchive` 会写入残留的 `candidateAssets`，且**不删除磁盘上旧 `Receipts` 原件文件**；
@@ -71,9 +73,9 @@ env PATH="/usr/bin:/bin:/usr/sbin:/sbin" xcodebuild \
   OTHER_SWIFT_FLAGS="-Xfrontend -disable-sandbox" build
 
 export PATH="/usr/bin:/bin:/usr/sbin:/sbin"
-xcrun devicectl device install app --device 34C58E10-439E-575A-83D2-1F48A259EF24 \
+xcrun devicectl device install app --device "$DEVICE_ID" \
   /tmp/shoplist-iphone-dd/Build/Products/Debug-iphoneos/ShopList.app
-xcrun devicectl device process launch --device 34C58E10-439E-575A-83D2-1F48A259EF24 \
+xcrun devicectl device process launch --device "$DEVICE_ID" \
   com.pengfeiliu.shoplist.dev2026
 ```
 

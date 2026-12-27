@@ -378,3 +378,7 @@
 "receipt.viewOriginal" = "View original (pinch to zoom)";
 "receipt.viewPurchase" = "View linked purchase";
 "receipts" = "Receipts & import";
+"receipt.batchDefaultHistory" = "Multiple photos or files default to history and separate receipts. Choose a mode explicitly or turn on Merge images when needed.";
+"receipt.reparseConfirm" = "Replace draft with a new recognition?";
+"receipt.reparseReplace" = "Re-parse and replace";
+"receipt.reparseReplaceMessage" = "This replaces the current draft and its manual edits. The original file and recorded purchases are kept.";

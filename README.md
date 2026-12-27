@@ -8,6 +8,9 @@
 
 <a id="zh"></a>
 
+> M3 收尾候选版：导入前本机哈希去重、批量默认历史与逐票失败隔离、轻量备份、附件恢复回滚及清空原件、复识别覆盖确认。模型识别质量已由用户使用 GPT-6.3 Astra 真机验证；不宣称量化基准已通过。
+
+
 ## 简体中文
 
 **ShopList 是一款由在线大模型驱动的三语 iPhone 购物清单应用（简体中文 / English / Français）。** 用语音或键盘随手说一句话，由你选择的在线模型理解意图、生成清单变更，确认后一键写入。
@@ -28,7 +31,7 @@
 - **购物与结账体验**：按商店筛选清单、点商品入篮、向右拖动底部购物车无票结账；支持部分购买、在采购历史中更正实购量（剩余量自动回到待购清单）和本次运行内的单步撤销。
 - **小票 / PDF 直读模型解析与本机对账（M3）**：首页底部新增票据入口，支持多页文档相机扫描、相册多图、PDF / 图片文件多选与粘贴文本。**使用 ChatGPT 或自定义 API 时，选好票据后直接把照片或本机渲染的 PDF 页面图像交给当前视觉模型解析，导入前不做弹窗提示或二次确认**（请勿用于不愿上传的票据）。模型返回商店、票号、日期、币种、应付总额、票面件数与逐行明细；本机同步提取 PDF 文本层 / 本机 Vision OCR **仅在本地交叉核对金额**（这些本地文字不放进模型请求）。核对页支持原件缩放对照、逐行编辑/增删/拆分/合并/排除、对账差额提示、草稿退出自动保存，以及一键撤销整笔入账。
 - **防重、补扫与多语商品别名**：金额以最小货币单位整数精确计算与对账，即时优惠汇总与 `BONS DE REDUCTION` 明细自动去重只扣一次，会员奖励/余额与银行卡凭条不作为商品；包装规格（如 1L）与购买数量分开。文件 SHA-256 与商店+票号精确防重（重复导入直接关联原交易，不改金额与库存），语义指纹疑似重复需显式勾选确认；可将补扫关联到已有无票采购（保留原采购与明细 ID、只更新差额、不覆盖后续手动改量）。内置商店特定别名 → 全局已确认别名 → 50 个常见商品概念三语词法词典的匹配链，燕麦奶/牛奶、无糖/含糖等变体不盲并；未知商品身份可正常入历史，后关联不增加支出。
-- **网购订单、在途与含附件备份（M3 基础闭环）**：「网购订单」支持手动或粘贴文字录入（不抓网页、不自动下单）：报价不占需求，付款只建一笔采购，发货只记进度，签收/取消按包裹或事件编号幂等去重，实时算出已收、在途与仍可买；退款只减钱款，实物退回只记实物事件；后补发票直接关联原交易 `evidenceIDs` 不重复计费；首页展示在途概览。采购历史支持币种、实付净额、币种筛选与本月分币种净支出汇总（未知金额单独计数、不按零计）。备份默认导出包含票据原件的完整归档（魔数版本头、总长度、整体与逐附件 SHA-256、文件名白名单与引用一致性校验），仍可读取旧版 `.shoplist` 备份（注：备份页「包含原件」开关目前尚未接入导出函数，轻量备份开关接线与已知限制见 `docs/Handoff.md` §5）。
+- **网购订单、在途与含附件备份（M3 基础闭环）**：「网购订单」支持手动或粘贴文字录入（不抓网页、不自动下单）：报价不占需求，付款只建一笔采购，发货只记进度，签收/取消按包裹或事件编号幂等去重，实时算出已收、在途与仍可买；退款只减钱款，实物退回只记实物事件；后补发票直接关联原交易 `evidenceIDs` 不重复计费；首页展示在途概览。采购历史支持币种、实付净额、币种筛选与本月分币种净支出汇总（未知金额单独计数、不按零计）。备份默认导出包含票据原件的完整归档（魔数版本头、总长度、整体与逐附件 SHA-256、文件名白名单与引用一致性校验），仍可读取旧版 `.shoplist` 备份（可关闭「包含原件」导出仅结构化数据的轻量备份）。
 - **库存反馈与补货线索**：可记录「某物用完了」，补货建议仅依据明确用完且之后未购入的记录，不虚构剩余天数。
 - **本地存储与备份**：清单和采购历史保存在本机 SwiftData（单行快照 `Book`，快照上限 32 MiB；含附件归档容器上限 96 MiB），覆盖恢复前展示条目与票据数量并二次确认。
 
@@ -120,7 +123,7 @@ docs/v2/                  v2 产品规格、技术架构与验收矩阵（中文
 
 ### 📌 当前状态与已知限制
 
-当前为 **0.3 开发版（build 4，完成 M3）**。42 项自动化测试全部通过，覆盖持久化与 CAS 并发冲突、采购分配与补扫差额、别名与变体防误并、票据对账与优惠去重、SHA-256/票号/语义三重去重、多模态 Chat Completions / Responses / ChatGPT 流式 namespace 协议与分块合并、本机交叉核对标记、AI 页码/字段白名单、订单报价-付款-发货-签收-取消-退款-实物退回幂等与去重、附件备份往返与多层篡改拒绝、旧版备份与磁盘库兼容。
+当前为 **0.3 开发版（build 5，M3 收尾候选版）**。Build 4 的 42 项自动化测试已通过；Build 5 新增 5 项回归测试（由 CI 验证），覆盖持久化与 CAS 并发冲突、采购分配与补扫差额、别名与变体防误并、票据对账与优惠去重、SHA-256/票号/语义三重去重、多模态 Chat Completions / Responses / ChatGPT 流式 namespace 协议与分块合并、本机交叉核对标记、AI 页码/字段白名单、订单报价-付款-发货-签收-取消-退款-实物退回幂等与去重、附件备份往返与多层篡改拒绝、旧版备份与磁盘库兼容。
 
 已在本机完成的验证：
 - `swift test --disable-sandbox`：**42/42 通过**（Xcode 26.3 / Swift 6.2.4，macOS 15 Intel）。
@@ -139,6 +142,9 @@ docs/v2/                  v2 产品规格、技术架构与验收矩阵（中文
 ---
 
 <a id="en"></a>
+
+> M3 finalization candidate: local pre-upload deduplication, historical batch defaults and isolated receipt failures, metadata-only backups, transactional asset restore/clear, and explicit draft re-recognition replacement. The owner reports successful real-device vision recognition using GPT-6.3 Astra; no quantitative benchmark is claimed.
+
 
 ## English
 
@@ -160,7 +166,7 @@ docs/v2/                  v2 产品规格、技术架构与验收矩阵（中文
 - **In-store shopping & checkout**: Filter by store, tap items into the basket, drag the bottom cart to check out without a receipt. Partial purchases and later quantity corrections in history return unpurchased remainders to your to-buy list. Single-step undo is available within the current session.
 - **Direct model vision parsing for receipts & PDFs, with on-device cross-check (M3)**: A new receipt button sits at the bottom of Home. Use the multi-page document camera, multi-select Photos, pick PDF/image files, or paste text. **With ChatGPT or a custom API, page images (photos or locally rendered PDF pages) go straight to your selected vision model right when you import — no pre-upload alert or confirmation dialog** (do not use online sources for receipts you do not want uploaded). The model returns store, reference, date, currency, payable total, item count and structured lines. The app simultaneously extracts PDF text / local Vision OCR **only on-device to cross-check line amounts** (that OCR text is never placed in the model request). The review screen offers zoomable original preview, per-line edit/add/split/merge/exclude, reconciliation differences, automatic draft persistence across restarts, and one-tap undo after posting.
 - **Dedup, receipt supplementation & trilingual aliases**: Exact minor-unit integer money math reconciles every receipt; immediate-discount summaries and `BONS DE REDUCTION` coupon details are deduplicated so discounts apply once, and loyalty rewards/balances and card slips never become items. Package size (1 L) stays separate from purchased quantity. Exact SHA-256 and store+reference duplicates link to the original purchase idempotently; semantic fingerprints require explicit confirmation. Receipts can supplement an existing receiptless purchase while keeping original IDs, applying only deltas, and preserving later manual edits. Matching follows store-verified alias → global verified alias → 50-concept trilingual lexicon; oat vs dairy milk and sugar-free variants are not blindly merged. Unknown product identities still post to history with their amounts and can be linked later without adding spend.
-- **Online orders, in-transit visibility & attachment backups (M3 baseline)**: **Online orders** are entered manually or from pasted text (no scraping, no auto-ordering). Quotes never reserve demand; payment creates a single purchase; shipments track progress only; deliveries and cancellations deduplicate by package/event key and compute received, in-transit and still-to-buy quantities. Refunds adjust money only, physical returns record physical events only, and later invoices attach to the existing transaction via `evidenceIDs` without double-counting spend. The home screen shows in-transit orders. History supports currency, net amounts, currency filtering and monthly net spend per currency (unknown amounts counted separately, never as zero). Backups default to a full archive with receipt originals (versioned magic header, length checks, whole-file and per-asset SHA-256, filename allowlist and reference integrity checks), with continued support for legacy `.shoplist` files. (Note: the Backup screen's "include originals" toggle is not yet wired into the archive encoder — see `docs/Handoff.md` §5 for this and other known wiring gaps.)
+- **Online orders, in-transit visibility & attachment backups (M3 baseline)**: **Online orders** are entered manually or from pasted text (no scraping, no auto-ordering). Quotes never reserve demand; payment creates a single purchase; shipments track progress only; deliveries and cancellations deduplicate by package/event key and compute received, in-transit and still-to-buy quantities. Refunds adjust money only, physical returns record physical events only, and later invoices attach to the existing transaction via `evidenceIDs` without double-counting spend. The home screen shows in-transit orders. History supports currency, net amounts, currency filtering and monthly net spend per currency (unknown amounts counted separately, never as zero). Backups default to a full archive with receipt originals (versioned magic header, length checks, whole-file and per-asset SHA-256, filename allowlist and reference integrity checks), with continued support for legacy `.shoplist` files. The include-originals switch also supports metadata-only backups.
 - **Inventory feedback & restock hints**: Report items as "used up"; restock suggestions rely only on explicit out-of-stock reports not followed by a purchase — never made-up countdown days.
 - **Local storage & backup**: Lists and history live in on-device SwiftData (single `Book` snapshot capped at 32 MiB; attachment archive container capped at 96 MiB). Backups are unencrypted, with item/receipt-count preview and confirmation before overwrite.
 
@@ -252,7 +258,7 @@ docs/v2/                  v2 PRD, architecture & acceptance matrix (in Chinese)
 
 ### 📌 Status & Known Limitations
 
-Currently version **0.3 (development, build 4 — M3)**. All 42 automated tests pass: persistence & CAS conflicts, purchase allocation and supplementation deltas, alias & variant conflict protection, receipt reconciliation & coupon dedup, SHA-256 / receipt-reference / semantic dedup, multimodal Chat Completions / Responses / ChatGPT SSE namespace protocols and multi-page chunking, local cross-check flags, AI page/field allowlists, order quote-to-refund/return event idempotency, attachment backup round-trips and multi-layer tamper rejection, and legacy backup/database compatibility.
+Currently version **0.3 (development, build 5 — M3 finalization candidate)**. The 42 baseline tests passed on build 4; 5 additional regression tests are included for CI verification. Coverage includes: persistence & CAS conflicts, purchase allocation and supplementation deltas, alias & variant conflict protection, receipt reconciliation & coupon dedup, SHA-256 / receipt-reference / semantic dedup, multimodal Chat Completions / Responses / ChatGPT SSE namespace protocols and multi-page chunking, local cross-check flags, AI page/field allowlists, order quote-to-refund/return event idempotency, attachment backup round-trips and multi-layer tamper rejection, and legacy backup/database compatibility.
 
 Verified locally in this round:
 - `swift test --disable-sandbox`: **42/42 passing** (Xcode 26.3 / Swift 6.2.4, macOS 15 Intel).
@@ -271,6 +277,9 @@ Still requiring on-device or live-provider verification / not yet implemented:
 ---
 
 <a id="fr"></a>
+
+> Finalisation M3 : déduplication locale avant envoi, import en historique par défaut, échec isolé par ticket, sauvegarde sans originaux, restauration/effacement des fichiers et confirmation du remplacement à la réanalyse. Le propriétaire a validé sur son appareil la reconnaissance avec GPT-6.3 Astra ; aucun résultat chiffré n’est revendiqué.
+
 
 ## Français
 
@@ -292,7 +301,7 @@ Still requiring on-device or live-provider verification / not yet implemented:
 - **Courses et caisse simplifiées** : filtrez par magasin, touchez un article pour le mettre au panier, faites glisser le panier en bas pour valider l'achat sans ticket. Les achats partiels et la correction ultérieure des quantités dans l'historique remettent automatiquement le solde non acheté sur la liste à faire. Annulation en un geste pendant la session en cours.
 - **Lecture directe par modèle des tickets et PDF, avec contre-vérification locale (M3)** : nouveau bouton de ticket en bas de l’accueil. Caméra de documents multipage, sélection multiple dans Photos, fichiers PDF/images ou texte collé. **Avec ChatGPT ou une API personnalisée, les images (photos ou pages PDF rendues sur l’appareil) partent directement vers votre modèle de vision dès l’import, sans alerte ni confirmation avant envoi** (n’utilisez pas le mode en ligne pour des tickets que vous ne souhaitez pas envoyer). Le modèle renvoie magasin, n° de ticket, date, devise, total à payer, nombre d’articles et lignes structurées. Le texte PDF / l’OCR local Vision est extrait en parallèle **uniquement sur l’appareil pour recouper les montants** (jamais joint à la requête du modèle). L’écran de vérification offre aperçu zoomable de l’original, édition/ajout/scission/fusion/exclusion par ligne, écart de rapprochement, sauvegarde automatique des brouillons et annulation en un geste.
 - **Anti-doublons, complément de ticket et alias trilingues** : montants exacts en unités monétaires mineures ; la remise immédiate et le détail `BONS DE REDUCTION` ne sont déduits qu’une fois ; cagnote et reçus bancaires ne deviennent jamais des produits ; conditionnement (1 L) séparé de la quantité achetée. Doublons exacts (SHA-256 ou magasin+n°) rattachés à l’achat d’origine sans changer le montant ; empreintes sémantiques à confirmer explicitement. Un ticket peut compléter un achat sans ticket existant en conservant ses identifiants et les modifications manuelles ultérieures. Correspondance par alias magasin → alias global confirmé → lexique trilingue de 50 concepts ; lait d’avoine/lait ou sans sucre non fusionnés à tort. Une ligne au produit inconnu entre en historique sans montant inventé et peut être rattachée plus tard sans dépense supplémentaire.
-- **Commandes en ligne, suivi en transit et sauvegardes avec originaux (base M3)** : les commandes se saisissent à la main ou par texte collé (aucun scraping, aucune commande auto). Un devis ne réserve rien ; le paiement crée une seule dépense ; l’expédition ne fait que suivre ; réceptions et annulations sont dédupliquées par colis/événement pour calculer reçu, en transit et reste à acheter. Remboursement = argent uniquement ; retour physique = événement physique uniquement ; une facture reçue après coup se rattache à la transaction existante sans doubler la dépense. L’accueil affiche les commandes en transit. L’historique gère devises, montants nets, filtre par devise et dépenses nettes mensuelles par devise (montants inconnus comptés à part). Sauvegarde complète avec originaux par défaut (en-tête versionné, tailles contrôlées, SHA-256 global et par fichier, noms de fichiers en liste blanche, références vérifiées), rétrocompatibilité `.shoplist` conservée (note : l’interrupteur « inclure les originaux » de l’écran de sauvegarde n’est pas encore relié à l’encodeur d’archive — voir `docs/Handoff.md` §5).
+- **Commandes en ligne, suivi en transit et sauvegardes avec originaux (base M3)** : les commandes se saisissent à la main ou par texte collé (aucun scraping, aucune commande auto). Un devis ne réserve rien ; le paiement crée une seule dépense ; l’expédition ne fait que suivre ; réceptions et annulations sont dédupliquées par colis/événement pour calculer reçu, en transit et reste à acheter. Remboursement = argent uniquement ; retour physique = événement physique uniquement ; une facture reçue après coup se rattache à la transaction existante sans doubler la dépense. L’accueil affiche les commandes en transit. L’historique gère devises, montants nets, filtre par devise et dépenses nettes mensuelles par devise (montants inconnus comptés à part). Sauvegarde complète avec originaux par défaut (en-tête versionné, tailles contrôlées, SHA-256 global et par fichier, noms de fichiers en liste blanche, références vérifiées), rétrocompatibilité `.shoplist` conservée ; le réglage permet aussi une sauvegarde sans originaux.
 - **Retour sur le stock et pistes de réappro** : signalez un article « terminé » ; les suggestions de réapprovisionnement se basent uniquement sur les articles signalés épuisés et non rachetés depuis — jamais sur des jours restants inventés.
 - **Stockage local et sauvegardes** : listes et historiques conservés dans SwiftData sur l'appareil (instantané `Book` limité à 32 Mio ; archive avec pièces jointes limitée à 96 Mio). Sauvegardes non chiffrées avec aperçu des nombres d'éléments et confirmation avant écrasement.
 
@@ -384,7 +393,7 @@ docs/v2/                  PRD v2, architecture et matrice d'acceptation (en chin
 
 ### 📌 État du projet et limites connues
 
-Version actuelle : **0.3 (développement, build 4 — M3)**. Les **42 tests automatisés** passent tous : persistance et conflits CAS, répartition et compléments d’achat, protection des variantes d’alias, rapprochement et déduplication des remises, triple déduplication SHA-256 / n° de ticket / empreinte sémantique, protocoles multimodaux Chat Completions / Responses / SSE namespace ChatGPT et découpage multipage, recoupement local des montants, listes blanches de champs/pages IA, idempotence des événements de commande du devis au retour, aller-retour de sauvegarde avec pièces jointes et rejet des altérations, compatibilité des anciennes sauvegardes et bases disque.
+Version actuelle : **0.3 (développement, build 5 — finalisation de M3)**. Les 42 tests de la version 4 sont passés ; 5 tests de régression supplémentaires sont inclus pour la CI. Couverture : persistance et conflits CAS, répartition et compléments d’achat, protection des variantes d’alias, rapprochement et déduplication des remises, triple déduplication SHA-256 / n° de ticket / empreinte sémantique, protocoles multimodaux Chat Completions / Responses / SSE namespace ChatGPT et découpage multipage, recoupement local des montants, listes blanches de champs/pages IA, idempotence des événements de commande du devis au retour, aller-retour de sauvegarde avec pièces jointes et rejet des altérations, compatibilité des anciennes sauvegardes et bases disque.
 
 Vérifié localement dans cette itération :
 - `swift test --disable-sandbox` : **42/42 verts** (Xcode 26.3 / Swift 6.2.4, macOS 15 Intel).

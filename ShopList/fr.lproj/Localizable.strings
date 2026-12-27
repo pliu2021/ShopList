@@ -378,3 +378,7 @@
 "receipt.viewOriginal" = "Voir l’original (zoom)";
 "receipt.viewPurchase" = "Voir l’achat associé";
 "receipts" = "Tickets et import";
+"receipt.batchDefaultHistory" = "Plusieurs photos ou fichiers sont importés dans l’historique, séparément par défaut. Choisissez un mode ou activez la fusion si nécessaire.";
+"receipt.reparseConfirm" = "Remplacer le brouillon par une nouvelle analyse ?";
+"receipt.reparseReplace" = "Relancer et remplacer";
+"receipt.reparseReplaceMessage" = "Le brouillon et les corrections manuelles seront remplacés. Le fichier original et les achats enregistrés sont conservés.";

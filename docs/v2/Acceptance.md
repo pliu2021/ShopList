@@ -114,7 +114,7 @@
 | 项目 | 本轮实测证据 | 结论 |
 |---|---|---|
 | 构建主机与工具链 | macOS 15 x86_64，Xcode 26.3（17C529），Swift 6.2.4，iPhoneOS SDK 26.2 | 工具链可完整编译 Swift 6 严格并发与宏展开 |
-| 目标真机 | 用户连接 `Pengfei_iPhone`（iPhone Air，`iPhone18,4`），设备系统 **iOS 27.3**，硬件 UDID `00008150-000429800A44401C` | 系统版本高于 Xcode 26.3 SDK；`xcodebuild -destination` 设备枚举认不到它，但 `generic/platform=iOS` 签名构建 + `devicectl` 安装/启动全部成功；Xcode 断点调试未验证 |
+| 目标真机 | 用户连接 `Pengfei_iPhone`（iPhone Air，`iPhone18,4`），设备系统 **iOS 27.3**，硬件 UDID `<YOUR_DEVICE_UDID>` | 系统版本高于 Xcode 26.3 SDK；`xcodebuild -destination` 设备枚举认不到它，但 `generic/platform=iOS` 签名构建 + `devicectl` 安装/启动全部成功；Xcode 断点调试未验证 |
 | 签名与覆盖安装 | 本机 `Apple Development` 证书与 Team `GS7W3VL28V` 本地描述文件（含上述设备 UDID，到期 `2027-01-02`），Bundle ID `com.pengfeiliu.shoplist.dev2026` 与已装 0.2 (3) 相同 | 用 `devicectl device install app` **不卸载覆盖安装**到 0.3 (4) 成功；免费个人签名 7 天到期需到期前重装续期 |
 | 旧数据保留实测 | 覆盖安装并启动后，通过 `devicectl device copy from`（`appDataContainer` 只读）导出 `ShopList.store`/`-wal`/`-shm` 到临时目录，用 M3 代码的 `Storage.load()` + `Book.validate()` 打开 | 校验通过（原有商品与历史记录完整加载、无丢失）；验证后临时副本已删除，未向手机写回任何文件 |
 | 模拟器状态 | 系统有 iOS 26.3 模拟器运行时，但预置模拟器与新建模拟器首次启动均卡在 Data Migration 最终失败（`Status=-1`） | 按用户决定**不使用模拟器作为验收依据**，直接在真机安装验证；新建的临时测试模拟器已删除，原有模拟器恢复关机原状 |
@@ -179,3 +179,10 @@ xcrun devicectl device process launch --device <CoreDevice Identifier> com.pengf
 3. 首页底部点新增的扫描图标 → 从相册选一张自己的测试小票（或文件选 PDF）：应立即进入“正在解析票据…”并直接打开核对页。查看是否有标橙“未交叉核对”行、优惠是否只扣一次、差额是否为 0，再决定确认入账或存草稿。若服务商/模型不支持图片，页面会显示错误原因并给出本地离线解析草稿供修改或“用当前模型重新识别”。
 4. 在无网络/模型不可用时点核对页「用本机离线规则重新解析」，验证纯本机解析可用。
 5. 菜单进入「网购订单」手动或粘贴建一单，依次记录付款、部分签收、取消与退款，核对首页“网购在途”和「数据与备份」的完整备份导出。
+
+
+## 6. Build 5 收尾候选版验证
+
+- 用户已用 GPT-6.3 Astra 在线视觉模型验证识别体验，无需重复真实模型调用；不等于已完成公开量化样本基准。
+- Build 5 增加 5 项回归用例：原始输入哈希与旧快照、默认批量历史及显式覆盖、轻量备份/恢复暂存、200 附件上限、附件写入或数据库提交失败时回滚。由 Xcode 27 GitHub Actions 检查。
+- 真机尚未重新覆盖安装；依 `docs/Handoff.md` 最新 Build 5 验收清单验证，保持相同 Team 与 Bundle ID，不卸载，不在真实库运行破坏性测试。

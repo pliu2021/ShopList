@@ -33,7 +33,7 @@ struct Backup: View {
         Toggle(L("receipt.includeAssetsInBackup"), isOn: $includeAssets)
         Button(L("export")) {
           do {
-            let encoded = try BackupArchive.encode(book: model.book) { name in
+            let encoded = try BackupArchive.encode(book: model.book, includeAssets: includeAssets) { name in
               ReceiptAssetStore.load(name)
             }
             document = Archive(bytes: encoded.data)
@@ -96,7 +96,7 @@ struct Backup: View {
         Text(L("overwrite"))
       }
       .alert(L("clear"), isPresented: $clearing) {
-        Button(L("clear"), role: .destructive) { apply(Book()) }
+        Button(L("clear"), role: .destructive) { clear() }
         Button(L("cancel"), role: .cancel) {}
       } message: {
         Text(summary(model.book) + "\n" + L("overwrite"))
@@ -105,6 +105,16 @@ struct Backup: View {
   func summary(_ b: Book) -> String {
     L("list") + " · \(b.visible.count)  " + L("history")
       + " · \(b.history.filter{!$0.voided}.count)  " + L("receipts") + " · \(b.receiptList.count)"
+  }
+  func clear() {
+    // Never reuse attachments from a previously previewed archive.
+    do {
+      try model.clearShoppingData()
+      candidate = nil
+      candidateAssets = [:]
+      document = nil
+      done = true
+    } catch { model.failed = true }
   }
   func apply(_ value: Book) {
     do {

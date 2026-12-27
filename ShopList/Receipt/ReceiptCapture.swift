@@ -14,6 +14,7 @@ enum ReceiptInputError: Error, Equatable {
 enum ReceiptLimits {
   static let maxFileBytes = 40 * 1024 * 1024
   static let maxPages = 40
+  static let maxImages = 30
   static let maxImageDimension = 2400
 }
 
@@ -23,6 +24,7 @@ struct PreparedReceiptBundle: Sendable {
   var sourceKind: ReceiptSourceKind
   var visionPages: [ReceiptVisionPage]
   var localDocument: OCRDocumentInput
+  var sourceContentHash: String
 }
 
 enum ReceiptAssetStore {
@@ -64,14 +66,18 @@ enum ReceiptAssetStore {
   }
 
   // Removes unreferenced receipt files left by cancelled imports; keeps anything referenced by Book.
-  static func pruneOrphans(referenced: Set<String>) {
-    guard let dir = try? directory(create: false),
-      let files = try? FileManager.default.contentsOfDirectory(
-        at: dir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])
-    else { return }
+  @discardableResult
+  static func pruneOrphans(referenced: Set<String>) -> Bool {
+    guard let dir = try? directory(create: false) else { return false }
+    let fm = FileManager.default
+    guard fm.fileExists(atPath: dir.path) else { return true }
+    guard let files = try? fm.contentsOfDirectory(
+      at: dir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) else { return false }
+    var success = true
     for url in files where SafeAssetName.valid(url.lastPathComponent) && !referenced.contains(url.lastPathComponent) {
-      try? FileManager.default.removeItem(at: url)
+      do { try fm.removeItem(at: url) } catch { success = false }
     }
+    return success
   }
 }
 
@@ -161,14 +167,14 @@ enum ReceiptMedia {
     }
     return PreparedReceiptBundle(
       assetData: data, assetKind: "pdf", sourceKind: .pdf, visionPages: visionPages,
-      localDocument: OCRDocumentInput(pages: localPages))
+      localDocument: OCRDocumentInput(pages: localPages), sourceContentHash: data.sha256Hex)
   }
 
   // Loads image files from URLs or photo picker data. Each image becomes its own bundle (one ticket
   // per file) unless mergedPages is requested, in which case they become one multi-page PDF receipt.
   static func prepareImages(datas: [Data], mergedPages: Bool) async throws -> [PreparedReceiptBundle] {
     guard !datas.isEmpty else { throw ReceiptInputError.emptyFile }
-    guard datas.count <= 30 else { throw ReceiptInputError.tooManyPages }
+    guard datas.count <= ReceiptLimits.maxImages else { throw ReceiptInputError.tooManyPages }
     var pages: [(cg: CGImage, jpeg: Data, ocr: [OCRLineInput])] = []
     for (i, data) in datas.enumerated() {
       try Task.checkCancellation()
@@ -191,7 +197,7 @@ enum ReceiptMedia {
           visionPages: [ReceiptVisionPage(pageIndex: 0, jpegData: p.jpeg, localText: localText)],
           localDocument: OCRDocumentInput(pages: [
             OCRPageInput(pageIndex: 0, lines: p.ocr, isTextLayer: false)
-          ]))
+          ]), sourceContentHash: datas[0].sha256Hex)
       ]
     }
 
@@ -208,17 +214,17 @@ enum ReceiptMedia {
       return [
         PreparedReceiptBundle(
           assetData: pdfData, assetKind: "pdf", sourceKind: .photo, visionPages: visionPages,
-          localDocument: OCRDocumentInput(pages: localPages))
+          localDocument: OCRDocumentInput(pages: localPages), sourceContentHash: ReceiptEngine.sourceHash(for: datas))
       ]
     } else {
-      return pages.map { p in
+      return pages.enumerated().map { index, p in
         let localText = ReceiptOCR.localText(from: p.ocr, pageIndex: 0, isTextLayer: false)
         return PreparedReceiptBundle(
           assetData: p.jpeg, assetKind: "jpg", sourceKind: .image,
           visionPages: [ReceiptVisionPage(pageIndex: 0, jpegData: p.jpeg, localText: localText)],
           localDocument: OCRDocumentInput(pages: [
             OCRPageInput(pageIndex: 0, lines: p.ocr, isTextLayer: false)
-          ]))
+          ]), sourceContentHash: datas[index].sha256Hex)
       }
     }
   }
@@ -270,6 +276,7 @@ enum ReceiptMedia {
 
   static func prepareScannedPages(images: [UIImage]) async throws -> PreparedReceiptBundle {
     let datas = images.compactMap { $0.jpegData(compressionQuality: 0.95) }
+    guard datas.count == images.count else { throw ReceiptInputError.unsupportedFile }
     let bundles = try await prepareImages(datas: datas, mergedPages: true)
     guard var bundle = bundles.first else { throw ReceiptInputError.emptyFile }
     bundle.sourceKind = .scan

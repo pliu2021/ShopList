@@ -2,9 +2,30 @@
 
 > **最后更新**：2026-12-27（GMT+1）
 > **对应版本**：`MARKETING_VERSION = 0.3`，`CURRENT_PROJECT_VERSION = 4`（M3 代码已完成并覆盖安装到真机）
-> **Git 状态**：当前分支 `main`，最近提交为 `86a5348`（0.2 在线模型 README 调整）。**M3 全部源码、测试与文档改动尚未 `git commit` / `git push`，都躺在工作区里。** 接手后第一件事是 `git status` 确认工作区仍在，不要 `git checkout --` / `git reset --hard`。
+> **Git 状态更新**：Build 4 已由用户提交并推送到 `main`（`c7f95ce`），Build 5 收尾使用独立分支；接手后按实际 Git 状态检查，不要 `git checkout --` / `git reset --hard`。
 > **本文用途**：给任何接手本仓库的 agent（Codex / Claude Code / WorkBuddy / 人类开发者）提供**以代码实测为准**的现状基线，防止被早期“纯离线、多表 SwiftData、OCR+规则为主”的设计稿带偏。
 > 根目录 `AGENTS.md` 是快速入口规则，本文是完整细节。两者均受 Git 跟踪；`.workbuddy/memory/` 被 `.gitignore` 忽略，只对本机当前工作区有效。
+
+---
+
+## M3 收尾记录（0.3 build 5，候选分支）
+
+本节优先于下方历史 Build 4 的接线缺陷描述。用户确认 GPT-6.3 Astra 的线上视觉识别质量，不发起额外在线验证；未宣称 30×3 量化基准通过。保留既定的导入即上传决策、Apple/自定义/ChatGPT 模型选择、自动入账默认关闭。
+
+- 本地原件内容哈希与可选原始输入哈希在任何模型调用前匹配草稿/已入账票据；多图原始页顺序哈希不受合成 PDF 元数据影响。历史版本缺少新字段仍可解码。跨格式/重拍仍需依靠票号与语义防重。
+- 独立批量多图/多文件默认历史、默认不合并，多图合并及当前购物需明确选择；单票正文/多页扫描不变。独立图片一张失败不影响其余；相册上限统一 30，PDF 40 页。与历史批量模式有关的文字三语同步。
+- 轻量备份开关实际控制附件读取/归档，保留结构化明细。超过附件数上限的完整备份拒绝导出而非生成不可恢复的文件。
+- 恢复将附件改用新内部文件名先暂存，旧文件不覆盖；数据库提交失败清理本次暂存文件；成功后清孤儿并清除 undo。清空独立路径不再引用旧预览附件，优先提交空 Book 再清受管原件；保留模型账号和偏好。清理失败显示错误，不隐瞒。
+- 复识别复用统一模型/本地路径，Apple 不再走无效的在线 API；仅在用户确认替换草稿后执行，保留原件标识，并禁止覆盖识别期间的新修改。保留模型失败时的本地降级提示。此确认针对覆盖手动编辑，并非恢复上传确认弹窗。
+- 5 项新增 Core 回归测试：源哈希/旧库、批量默认策略、轻量备份及恢复准备、附件上限、恢复失败回滚。GitHub Actions 用 Xcode 27 运行 Core 测试与无签名真机/ARM64 模拟器编译；实际结果见该分支 CI。Build 5 尚未在个人 iPhone 覆盖安装；仍需用下面清单做真机验收。
+
+### Build 5 真机验收（不重新评估在线视觉模型质量）
+
+1. 同一 Bundle ID/Team 覆盖安装 0.3 (5)，先备份旧数据库，启动后确认既有清单、历史、模型账号仍在。禁止卸载。
+2. 用无敏感信息的合成票据（或已导入的本地样本）重复导入，确认直接打开旧草稿/凭据，不再次请求模型；多张独立历史票默认分票且不核销当前清单。单次连续多页扫描仍是一票。
+3. 导出轻量归档，确认原件省略、采购记录仍在；完整归档包含原件。用合成测试数据验证恢复前预览、覆盖、单独删原件和清空；不在真实个人库执行破坏性清空。
+4. 在草稿内手改金额后点复识别，取消则保留手改；确认后替换，处理中手改不会被迟到结果覆盖。可选 Apple 端侧来源验证无强制在线 API 的路径，模型不可用须明确降级。
+5. 检查中/英/法界面、相册和文件入口、相机拒绝、简短报错、订单付款/签收/退款；自动入账仍默认关闭。真实用户模型质量不需要本轮重复测试。
 
 ---
 
@@ -345,8 +366,8 @@ Tests/                       全部在 macOS 通过 SwiftPM 运行（不在模�
 
 - Mac：macOS 15（Intel x86_64 宿主），Xcode **26.3 (17C529)**，Swift **6.2.4**，iPhoneOS SDK **26.2**。
 - 目标真机：`Pengfei_iPhone`（iPhone Air，`iPhone18,4`，系统 **iOS 27.3**）：
-  - **CoreDevice Identifier**（`devicectl` 用）：`34C58E10-439E-575A-83D2-1F48A259EF24`
-  - **硬件 UDID**：`00008150-000429800A44401C`
+  - **CoreDevice Identifier**（`devicectl` 用）：`<YOUR_DEVICE_ID>`
+  - **硬件 UDID**：`<YOUR_DEVICE_UDID>`
   - 列表里还有用户的 Apple Watch（`刘鹏飞的Apple Watch`），**不要向 Watch 或无关设备安装**。
 - 签名：Bundle ID `com.pengfeiliu.shoplist.dev2026`（与手机原有 0.2 完全相同），`DEVELOPMENT_TEAM = GS7W3VL28V`（Personal Team 免费签名），本机钥匙串有 `Apple Development` 证书，描述文件在 `~/Library/Developer/Xcode/UserData/Provisioning Profiles/`，包含该手机 UDID，有效期至 **2027-01-02**（免费签 7 天一轮，到期前覆盖重装即可续期，**绝不能卸载旧 App**，卸载会丢沙盒清单和历史！）。
 - 模拟器：本机 iOS 26.3 模拟器运行时虽在，但预置 `iPhone Air` 模拟器与新建模拟器**首次启动均卡在 Data Migration 最终失败（Status=-1）**，桌面 SpringBoard 起不来。用户已决定**不依赖模拟器，直接真机验收**。预置模拟器已恢复关机，M3 期间新建的临时模拟器已删除。
@@ -363,6 +384,8 @@ Tests/                       全部在 macOS 通过 SwiftPM 运行（不在模�
 3. 运行 `xcodebuild` 时给干净系统 `PATH`（`env PATH="/usr/bin:/bin:/usr/sbin:/sbin" xcodebuild ...`），避免工具 shim 目录干扰子进程，并用独立的 `-derivedDataPath`（**不要再用旧 README 里的 `OBJROOT="$PWD/.build/intermediates"`**，那会和 SwiftPM `swift test` 的 `.build` 目录混缓存）。
 
 ### 可复现命令
+
+先在本地通过 `xcrun devicectl list devices` 确认并设置 `DEVICE_ID`，不要公开真实设备标识。
 
 ```sh
 # 1. 单元测试（macOS 跑 Core，42 项）
@@ -386,14 +409,14 @@ env PATH="/usr/bin:/bin:/usr/sbin:/sbin" xcodebuild \
 # 4. 真机覆盖安装（保留数据）与启动
 export PATH="/usr/bin:/bin:/usr/sbin:/sbin"
 APP=/tmp/shoplist-iphone-dd/Build/Products/Debug-iphoneos/ShopList.app
-xcrun devicectl device install app --device 34C58E10-439E-575A-83D2-1F48A259EF24 "$APP"
-xcrun devicectl device process launch --device 34C58E10-439E-575A-83D2-1F48A259EF24 com.pengfeiliu.shoplist.dev2026
+xcrun devicectl device install app --device "$DEVICE_ID" "$APP"
+xcrun devicectl device process launch --device "$DEVICE_ID" com.pengfeiliu.shoplist.dev2026
 
 # 5. 查看版本确认覆盖成功
-xcrun devicectl device info apps --device 34C58E10-439E-575A-83D2-1F48A259EF24 | grep -i shoplist
+xcrun devicectl device info apps --device "$DEVICE_ID" | grep -i shoplist
 
 # 6. （只读诊断用，可选）导出手机沙盒数据库副本验证迁移兼容；用完务必删除 /tmp 副本！
-xcrun devicectl device copy from --device 34C58E10-439E-575A-83D2-1F48A259EF24 \
+xcrun devicectl device copy from --device "$DEVICE_ID" \
   --domain-type appDataContainer --domain-identifier com.pengfeiliu.shoplist.dev2026 \
   --source "Library/Application Support/ShopList.store" --destination /tmp/check.store
 # 若刚写入数据需连同 -wal / -shm 一起拷。严禁向手机沙盒写回任何修改过的数据库文件。
