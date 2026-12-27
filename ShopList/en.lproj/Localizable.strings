@@ -558,3 +558,17 @@
 "stock.editHelp" = "Enter the actual remaining quantity and unit, zero if empty, or mark unknown. Deductions cannot exceed the last recorded count.";
 "stock.edit" = "Update stock";
 "stock.duplicate" = "This item already exists. Open its inventory row to update it.";
+
+// Build 19 inventory estimates
+"stock.sections" = "Main sections";
+"stock.clear" = "Clear stock";
+"stock.confirmedEmpty" = "Confirmed empty";
+"stock.estimating" = "Estimating stock…";
+"stock.modelUnavailable" = "Estimate unavailable; showing recorded evidence";
+"stock.lowConfidence" = "Low confidence";
+"stock.mediumConfidence" = "Moderate confidence";
+"stock.estimatedFraction" = "Estimated share of recorded stock ceiling";
+"stock.estimate" = "AI estimate";
+"stock.evidenceLimit" = "Recorded ceiling";
+"stock.aiHelp" = "AI estimates are not measurements. Recent dated quantities and confirmed stock counts establish a ceiling; unknown quantities stay unknown. Swipe left to confirm empty. A cleared item remains empty until a confirmed later acquisition.";
+"stock.estimatePrivacy" = "Opening inventory automatically requests estimates from your selected model when evidence changes. Only necessary product names, units, recorded quantities and elapsed-day counts are sent; no receipt images, merchants, prices or account information.";

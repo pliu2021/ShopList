@@ -558,3 +558,17 @@
 "stock.editHelp" = "填写实际剩余数量和单位；已用完填 0，不确定则选择数量未知。扣减不能超过最近盘点值。";
 "stock.edit" = "更新库存";
 "stock.duplicate" = "该商品已存在，请打开对应库存记录进行更新。";
+
+// Build 19 inventory estimates
+"stock.sections" = "主要板块";
+"stock.clear" = "清空库存";
+"stock.confirmedEmpty" = "已确认清空";
+"stock.estimating" = "正在估计库存…";
+"stock.modelUnavailable" = "暂无法估计，显示已记录信息";
+"stock.lowConfidence" = "低置信度";
+"stock.mediumConfidence" = "中等置信度";
+"stock.estimatedFraction" = "估计余量占记录上限比例";
+"stock.estimate" = "AI 估计";
+"stock.evidenceLimit" = "记录上限";
+"stock.aiHelp" = "AI 估计并非实测。近期已记录日期和数量及已确认盘点提供上限；未知数量保持未知。左滑确认清空，直到后续确认采购才重新估计。";
+"stock.estimatePrivacy" = "打开库存时，证据变化会自动请求所选模型估计。仅传必要商品名称、单位、已记录数量和距今天数，不传小票图像、商店、价格或账户信息。";

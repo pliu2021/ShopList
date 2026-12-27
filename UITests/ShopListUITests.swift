@@ -109,7 +109,7 @@ final class ShopListUITests: XCTestCase {
     let menu = app.buttons["home.menu"]
     XCTAssertTrue(menu.waitForExistence(timeout: 20))
     XCTAssertFalse(app.buttons["home.store"].exists)
-    XCTAssertFalse(app.navigationBars.staticTexts["Shopping list"].exists)
+    XCTAssertTrue(app.segmentedControls["home.sections"].exists)
     menu.tap()
     let title = app.staticTexts["menu.title"]
     XCTAssertTrue(title.waitForExistence(timeout: 10))
@@ -148,51 +148,38 @@ final class ShopListUITests: XCTestCase {
     app.terminate()
   }
 
-  @MainActor func testInventoryPeerSectionCountDeductAndRelaunch() throws {
+  @MainActor func testInventoryNativeSectionEstimateClearAndRelaunch() throws {
     let app = XCUIApplication()
     app.launchEnvironment["SHOPLIST_UI_TEST_ID"] = UUID().uuidString
+    app.launchEnvironment["SHOPLIST_UI_TEST_INVENTORY"] = "1"
     app.launchArguments += ["-provider", "apple", "-classify", "NO", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
     app.launch()
-    let menu = app.buttons["home.menu"]
-    XCTAssertTrue(menu.waitForExistence(timeout: 20))
-    menu.tap()
-    let inventory = app.buttons["menu.inventory"]
-    XCTAssertTrue(inventory.waitForExistence(timeout: 10))
+    let picker = app.segmentedControls["home.sections"]
+    XCTAssertTrue(picker.waitForExistence(timeout: 20))
+    let inventory = picker.buttons["Inventory"]
     inventory.tap()
-    let addStock = app.buttons["stock.add"]
-    XCTAssertTrue(addStock.waitForExistence(timeout: 10))
-    XCTAssertFalse(app.buttons["home.keyboard"].exists)
-    addStock.tap()
-    let name = app.textFields["stock.name"]
-    XCTAssertTrue(name.waitForExistence(timeout: 10))
-    name.tap(); name.typeText("Milk")
-    let quantity = app.textFields["stock.quantity"]
-    quantity.tap(); quantity.typeText("2")
-    let unit = app.textFields["stock.unit"]
-    unit.tap(); unit.typeText("L")
-    app.buttons["stock.save"].tap()
     let row = app.descendants(matching: .any)["stock.row.Milk"].firstMatch
     XCTAssertTrue(row.waitForExistence(timeout: 10))
-    XCTAssertTrue(row.label.contains("2"))
-    row.tap()
-    let deduct = app.buttons["Deduct stock"]
-    XCTAssertTrue(deduct.waitForExistence(timeout: 10))
-    deduct.tap()
-    quantity.tap(); quantity.typeText("2")
-    app.buttons["stock.save"].tap()
-    XCTAssertTrue(row.waitForExistence(timeout: 10))
-    XCTAssertTrue(row.label.contains("Out of stock"))
+    let estimated = NSPredicate(format: "label CONTAINS %@", "AI estimate")
+    let expectation = XCTNSPredicateExpectation(predicate: estimated, object: row)
+    XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 15), .completed)
+    XCTAssertFalse(app.buttons["stock.add"].exists)
+    XCTAssertFalse(app.buttons["home.keyboard"].exists)
     let attachment = XCTAttachment(screenshot: app.screenshot())
-    attachment.name = "Inventory after explicit deduction to zero"
+    attachment.name = "Native inventory segment with mocked AI estimate and progress"
     attachment.lifetime = .keepAlways
     add(attachment)
+    row.swipeLeft()
+    if app.buttons["stock.clear"].exists { app.buttons["stock.clear"].tap() }
+    let cleared = NSPredicate(format: "label CONTAINS %@", "Confirmed empty")
+    XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: cleared, object: row)], timeout: 10), .completed)
     app.terminate()
     app.launch()
-    XCTAssertTrue(menu.waitForExistence(timeout: 15))
-    menu.tap(); inventory.tap()
+    XCTAssertTrue(picker.waitForExistence(timeout: 15))
+    inventory.tap()
     XCTAssertTrue(row.waitForExistence(timeout: 10))
-    XCTAssertTrue(row.label.contains("Out of stock"))
-    menu.tap(); app.buttons["menu.shoppingList"].tap()
+    XCTAssertTrue(row.label.contains("Confirmed empty"))
+    picker.buttons["Shopping list"].tap()
     XCTAssertTrue(app.buttons["home.keyboard"].waitForExistence(timeout: 10))
     XCTAssertFalse(app.buttons["home.item.Milk"].exists)
     app.terminate()

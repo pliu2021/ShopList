@@ -9,6 +9,7 @@ struct PrivacyView: View {
       }
       Section(L("release.cloudTitle")) {
         Text(L("release.cloud"))
+        Text(L("stock.estimatePrivacy"))
         Text(L("release.modelChoice") + " " + L("source." + Provider.current.rawValue))
         Text(L("release.credentials"))
       }

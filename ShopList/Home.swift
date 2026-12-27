@@ -25,6 +25,16 @@ func L(_ key: String) -> String { NSLocalizedString(key, comment: "") }
       try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
       let storage = try Storage(url: dir.appending(path: "ShopList.store"))
       book = try storage.load()
+      #if SHOPLIST_SIMULATOR_TESTS && targetEnvironment(simulator)
+        if ProcessInfo.processInfo.environment["SHOPLIST_UI_TEST_INVENTORY"] == "1",
+           let testID = ProcessInfo.processInfo.environment["SHOPLIST_UI_TEST_ID"], UUID(uuidString: testID) != nil,
+           book.history.isEmpty {
+          var seeded = book
+          seeded.history.append(Purchase(lines: [Item(name: "Milk", quantity: "2", unit: "L", check: UUID())]))
+          try storage.commit(seeded, replacing: book)
+          book = seeded
+        }
+      #endif
       db = storage
       Task { await ReminderCoordinator.shared.sync() }
     } catch { failed = true }
@@ -90,8 +100,9 @@ enum Panel: Identifiable {
 struct Home: View {
   @Bindable var model: Model
   @State private var panel: Panel?
-  private enum HomeSection: Equatable { case shoppingList, inventory }
+  private enum HomeSection: Hashable { case shoppingList, inventory }
   @State private var section: HomeSection = .shoppingList
+  @State private var inventoryCache = InventoryEstimateCache()
   @State private var reminders = ReminderCoordinator.shared
   private enum InputMode: String, Identifiable {
     case voice, keyboard
@@ -163,6 +174,15 @@ struct Home: View {
       }
       .accessibilityIdentifier("home.menu")
     }
+    ToolbarItem(placement: .principal) {
+      Picker(L("stock.sections"), selection: $section) {
+        Text(L("list")).tag(HomeSection.shoppingList)
+        Text(L("stock.title")).tag(HomeSection.inventory)
+      }
+      .pickerStyle(.segmented)
+      .frame(maxWidth: 280)
+      .accessibilityIdentifier("home.sections")
+    }
   }
 
   private func showMenu() {
@@ -208,38 +228,23 @@ struct Home: View {
   private func menuAction(_ key: String, icon: String, id: String,
                           action: @escaping () -> Void) -> some View {
     Button(action: action) {
-      Label(L(key), systemImage: icon)
-        .font(.body)
-        .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
-        .contentShape(Rectangle())
+      drawerLabel(L(key), icon: icon)
     }
     .buttonStyle(.plain)
     .accessibilityIdentifier("menu." + id)
   }
-  private func sectionAction(_ target: HomeSection, _ key: String, icon: String, id: String) -> some View {
-    Button {
-      section = target
-      closeMenu()
-    } label: {
-      HStack {
-        Label(L(key), systemImage: icon)
-        Spacer()
-        if section == target { Image(systemName: "checkmark").foregroundStyle(.tint) }
-      }
-      .font(.body)
-      .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
-      .contentShape(Rectangle())
+  private func drawerLabel(_ title: String, icon: String) -> some View {
+    HStack(spacing: 12) {
+      Image(systemName: icon).font(.body).frame(width: 26).accessibilityHidden(true)
+      Text(title).font(.body).frame(maxWidth: .infinity, alignment: .leading)
+        .multilineTextAlignment(.leading)
     }
-    .buttonStyle(.plain)
-    .accessibilityAddTraits(section == target ? .isSelected : [])
-    .accessibilityIdentifier("menu." + id)
+    .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
+    .contentShape(Rectangle())
   }
   private var menuItems: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 2) {
-        sectionAction(.shoppingList, "list", icon: "list.bullet", id: "shoppingList")
-        sectionAction(.inventory, "stock.title", icon: "shippingbox", id: "inventory")
-        Divider().padding(.vertical, 4)
         if section == .shoppingList {
           // Keep store filtering available without an accessory on the home bar.
           Menu {
@@ -248,10 +253,7 @@ struct Home: View {
               Button(s) { filter = s; closeMenu() }
             }
           } label: {
-            Label(active.isEmpty ? L("all") : active, systemImage: "storefront")
-              .font(.body)
-              .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
-              .contentShape(Rectangle())
+            drawerLabel(active.isEmpty ? L("all") : active, icon: "storefront")
           }
           .buttonStyle(.plain)
           .accessibilityLabel(L("store") + ": " + (active.isEmpty ? L("all") : active))
@@ -380,7 +382,7 @@ struct Home: View {
     NavigationStack {
       Group {
         if section == .shoppingList { listWithCheckout }
-        else { InventoryView(model: model).toolbar { controls } }
+        else { InventoryView(model: model, cache: inventoryCache).toolbar { controls } }
       }
         .onChange(of: scenePhase) { _, phase in
           if phase == .active {

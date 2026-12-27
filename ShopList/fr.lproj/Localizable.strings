@@ -558,3 +558,17 @@
 "stock.editHelp" = "Saisissez la quantité restante et son unité, zéro si épuisé, ou indiquez une quantité inconnue. La déduction ne peut dépasser le dernier comptage.";
 "stock.edit" = "Mettre à jour le stock";
 "stock.duplicate" = "Cet article existe déjà. Ouvrez sa ligne de stock pour la modifier.";
+
+// Build 19 inventory estimates
+"stock.sections" = "Sections principales";
+"stock.clear" = "Vider le stock";
+"stock.confirmedEmpty" = "Stock vide confirmé";
+"stock.estimating" = "Estimation du stock…";
+"stock.modelUnavailable" = "Estimation indisponible ; affichage des données enregistrées";
+"stock.lowConfidence" = "Confiance faible";
+"stock.mediumConfidence" = "Confiance moyenne";
+"stock.estimatedFraction" = "Part estimée du plafond documenté";
+"stock.estimate" = "Estimation IA";
+"stock.evidenceLimit" = "Plafond documenté";
+"stock.aiHelp" = "Les estimations IA ne sont pas des mesures. Les quantités datées et les comptages confirmés fixent un plafond ; les quantités inconnues restent inconnues. Glissez à gauche pour confirmer un stock vide, conservé jusqu’à un achat ultérieur confirmé.";
+"stock.estimatePrivacy" = "L’ouverture du stock demande automatiquement des estimations au modèle sélectionné lorsque les données changent. Seuls les noms des produits, unités, quantités et jours écoulés nécessaires sont transmis, sans images de tickets, magasins, prix ni informations de compte.";
