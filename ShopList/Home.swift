@@ -16,7 +16,12 @@ func L(_ key: String) -> String { NSLocalizedString(key, comment: "") }
     guard !ready else { return }
     failed = false
     do {
-      let dir = URL.applicationSupportDirectory
+      var dir = URL.applicationSupportDirectory
+      #if DEBUG && targetEnvironment(simulator)
+        if let raw = ProcessInfo.processInfo.environment["SHOPLIST_UI_TEST_ID"], let id = UUID(uuidString: raw) {
+          dir = dir.appending(path: "ui-test-" + id.uuidString)
+        }
+      #endif
       try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
       let storage = try Storage(url: dir.appending(path: "ShopList.store"))
       book = try storage.load()
@@ -243,7 +248,7 @@ struct Home: View {
               inputMode = .keyboard
             } label: {
               Image(systemName: "keyboard").font(.title3).frame(width: 34, height: 34)
-            }.buttonStyle(.glass).buttonBorderShape(.circle).accessibilityLabel(L("keyboard"))
+            }.buttonStyle(.glass).buttonBorderShape(.circle).accessibilityLabel(L("keyboard")).accessibilityIdentifier("home.keyboard")
           }
         }.padding(.bottom, 8)
       }
@@ -365,6 +370,7 @@ struct Home: View {
         }.frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
           .contentShape(Rectangle())
       }.buttonStyle(.plain).accessibilityValue(L(item.check == nil ? "pending" : "basket"))
+        .accessibilityIdentifier("home.item." + item.name)
       Button {
         panel = .edit(item)
       } label: {

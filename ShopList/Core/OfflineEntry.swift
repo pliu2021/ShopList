@@ -4,7 +4,7 @@ import Foundation
 // action. Ambiguous phrases stay in preview or are rejected for literal edit.
 enum OfflineEntry {
   private static let number = #"(?:[0-9]{1,9}(?:[.,][0-9]{1,6})?|[一二两三四五六七八九十]{1,3})"#
-  private static let units = #"kilograms?|kilogrammes?|kg|公斤|千克|grams?|grammes?|g|克|litres?|liters?|l|升|millilitres?|milliliters?|ml|毫升|pièces?|pieces?|unités?|units?|pcs?|个|件|只|颗|枚|bouteilles?|bottles?|瓶|boîtes?|boxes?|盒|paquets?|packs?|包|sachets?|bags?|袋|rouleaux?|rolls?|卷"#
+  private static let units = #"kilograms?|kilogrammes?|kg|公斤|千克|grams?|grammes?|g|克|litres?|liters?|l|升|millilitres?|milliliters?|ml|毫升|pièces?|pieces?|unités?|units?|pcs?|个|件|只|颗|枚|bouteilles?|bottles?|瓶|boîtes?|box(?:es)?|盒|paquets?|packs?|包|sachets?|bags?|袋|rouleaux?|rolls?|卷"#
 
   private static func groups(_ pattern: String, _ text: String) -> [String]? {
     guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
@@ -74,7 +74,7 @@ enum OfflineEntry {
     guard safe(text) else { throw ListError.reviewRequired }
     var name = text, amount = "", measure = ""
     // Explicit quantity + known unit, including Chinese no-space syntax.
-    if let m = groups("^(" + number + ")\\s*(" + units + ")(?:\\s+(?:of|de|d['’])\\s*|\\s+|(?=[\\p{Han}])|(?<=[\\p{Han}])|\\s*[:×x]\\s*)(.+)$", text),
+    if let m = groups("^(" + number + ")\\s*(" + units + ")(?:\\s+(?:(?:of|de)\\s+|d['’]\\s*)|\\s+|(?=[\\p{Han}])|(?<=[\\p{Han}])|\\s*[:×x]\\s*)(.+)$", text),
       let q = quantity(m[1]), !m[3].clean.isEmpty {
       (name, amount, measure) = (m[3].clean, q, unit(m[2]))
     } else if let m = groups("^(.+?)\\s+(" + number + ")\\s*(" + units + ")$", text),

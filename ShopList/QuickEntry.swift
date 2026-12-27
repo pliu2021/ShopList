@@ -30,7 +30,7 @@ struct QuickEntry: View {
                   return
                 }
                 if model.update({ try plan.apply(to: &$0) }) { dismiss() }
-              }.buttonStyle(.glassProminent)
+              }.buttonStyle(.glassProminent).accessibilityIdentifier("entry.previewSave")
             }
           }
         } else if request != nil {
@@ -60,7 +60,7 @@ struct QuickEntry: View {
           if status == .ready {
             Button(L(manual ? "offline.useAI" : "offline.batch")) {
               manual.toggle(); literal = false; error = nil
-            }
+            }.accessibilityIdentifier(manual ? "entry.ai" : "entry.offline")
           } else {
             if status == .appDisabled {
               Button(L("model.enable")) {
@@ -81,7 +81,7 @@ struct QuickEntry: View {
             Button(role: .cancel) {
               request = nil
               dismiss()
-            }
+            }.accessibilityIdentifier("entry.cancel")
           }
         }
         .alert(L("error"), isPresented: Binding(get: { model.failed }, set: { model.failed = $0 }))

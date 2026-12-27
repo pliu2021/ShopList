@@ -512,3 +512,5 @@ M4 Build 7 已验证 58 项 Core 测试、iPhone 编译和签名 IPA 生成：[C
 
 ## 13. M6 Build 9 发布准备（候选）
 Build 8 63 个 Core 测试、iPhone 编译和签名成功，真机待验收。Build 9 完善无模型输入和 Siri 降级、合成三语及大量数据回归、旧库读取、数据隐私说明；CI 增加模拟器 smoke（隔离合成数据）与证据。用户已确认在线模型识别质量，无需调用其真实模型。最终交付以最新 CI 的确切结果及实际真机未测清单为准，详见 `docs/ReleaseAcceptance.md`。
+
+Build 10 修复 Build 9 两条离线输入解析边界问题并补充回归，加入 XCUITest target/共享 scheme 和模拟器隔离库，待 Core + iPhone 签名 + 模拟器 smoke + UI 测试实际运行。

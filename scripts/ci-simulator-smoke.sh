@@ -37,3 +37,9 @@ grep -q '^PASS ' "$ART/status.txt"
 sleep 2
 xcrun simctl io "$DEVICE" screenshot "$ART/home.png"
 xcrun simctl terminate "$DEVICE" "$BUNDLE" || true
+
+# Isolated XCTest UI flow uses a unique temporary app data namespace per launch.
+xcodebuild -project ShopList.xcodeproj -scheme ShopListUITest \
+  -configuration Debug -destination "id=$DEVICE" -parallel-testing-enabled NO \
+  -derivedDataPath "$PWD/.build/ci/ui-derived" -resultBundlePath "$ART/ui-tests.xcresult" \
+  test

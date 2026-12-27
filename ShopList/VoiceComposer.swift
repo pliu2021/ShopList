@@ -42,11 +42,11 @@ struct VoiceComposer: View {
             L("stop"))
         } else {
           TextField(placeholder, text: $text, axis: .vertical).focused($focused)
-            .lineLimit(1...3).submitLabel(.done).onSubmit(submit)
+            .lineLimit(1...3).submitLabel(.done).onSubmit(submit).accessibilityIdentifier("entry.input")
           Button(action: submit) {
             Image(systemName: "arrow.up").font(.title3.bold()).frame(width: 30, height: 30)
           }.buttonStyle(.glassProminent).buttonBorderShape(.circle).accessibilityLabel(L("save"))
-            .disabled(!canSubmit || text.clean.isEmpty || text.count > 512)
+            .disabled(!canSubmit || text.clean.isEmpty || text.count > 512).accessibilityIdentifier("entry.submit")
         }
       }.font(.title3).padding(.leading, 16).padding(8)
         .background(.background, in: RoundedRectangle(cornerRadius: 28))

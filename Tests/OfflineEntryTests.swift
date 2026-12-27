@@ -91,3 +91,18 @@ func offlinePhrase(_ phrase: PhraseCase) throws {
   #expect(UnitConvert.convert(2, from: "bouteilles", to: "瓶") == 2)
   #expect(UnitConvert.convert(2, from: "bouteilles", to: "boîtes") == nil)
 }
+
+@Test func quantityUnitAndPrepositionBoundaries() throws {
+  for (input, name, unit) in [
+    ("2 bottles detergent", "detergent", "bottle"),
+    ("1 box yogurt", "yogurt", "box"),
+    ("2 bottles of detergent", "detergent", "bottle"),
+    ("3 boîtes de détergent", "détergent", "boîte"),
+    ("2 bouteilles d’eau", "eau", "bouteille"),
+    ("2 L offer", "offer", "L"),
+  ] {
+    let item = try OfflineEntry.item(input)
+    #expect(item.name == name)
+    #expect(item.unit == unit)
+  }
+}

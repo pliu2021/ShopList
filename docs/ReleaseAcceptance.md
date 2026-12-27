@@ -41,3 +41,6 @@ xcrun devicectl device process launch --device <DEVICE_IDENTIFIER> com.pengfeili
 - 采购间隔和数量推算都不是物理库存。区域提醒属一次性、无系统可靠的开始/截止窗口，暂停期间保守延后且需回前台核对。
 - 所有核心数据仍是 SchemaV1 快照，新增字段可选；无不必要的跨 Schema 迁移。长期性能需真机采样。
 - 自用签名产物含 provisioning profile，用户确认允许公开安装包；证书私钥、密码及真实购买资料永不公开。
+
+## Build 10 修复与 UI 回归候选
+Build 9 首轮 Core 运行失败：90 个离线短句测试中的 2 个案例产生 3 项断言问题（英文 detergent 被法语介词 de 吞掉，单数 box 未被识别）。已修正规则边界，保留原测试并增设专门回归。Build 10 加入共享 `ShopListUITest` XCUITest target，测试仅在模拟器使用隔离目录，验证离线预览、取消、保存和重新启动保留数据；CI 结果及实际截图待验证。
