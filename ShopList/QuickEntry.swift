@@ -130,7 +130,7 @@ struct QuickEntry: View {
       do {
         plan = try OfflineEntry.add(name, book: model.book, store: store)
         if (plan?.edits.count ?? 0) > 3 { detent = .large }
-      } catch { error = L("reviewEntry") }
+      } catch { self.error = L("reviewEntry") }
     } else {
       request = UUID()
     }

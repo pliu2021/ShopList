@@ -44,3 +44,5 @@ xcrun devicectl device process launch --device <DEVICE_IDENTIFIER> com.pengfeili
 
 ## Build 10 修复与 UI 回归候选
 Build 9 首轮 Core 运行失败：90 个离线短句测试中的 2 个案例产生 3 项断言问题（英文 detergent 被法语介词 de 吞掉，单数 box 未被识别）。已修正规则边界，保留原测试并增设专门回归。Build 10 加入共享 `ShopListUITest` XCUITest target，测试仅在模拟器使用隔离目录，验证离线预览、取消、保存和重新启动保留数据；CI 结果及实际截图待验证。
+
+Build 10 的 Core 回归已成功：70 项测试函数（含参数化样例）通过；但 iOS 编译发现 QuickEntry 的 catch 内 `error` 与隐式错误变量同名，Build 11 使用 `self.error` 修复后重新验证。未把 Core 通过等同 iOS 可编译。
