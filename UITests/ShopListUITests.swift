@@ -109,7 +109,7 @@ final class ShopListUITests: XCTestCase {
     let menu = app.buttons["home.menu"]
     XCTAssertTrue(menu.waitForExistence(timeout: 20))
     XCTAssertFalse(app.buttons["home.store"].exists)
-    XCTAssertTrue(app.descendants(matching: .any)["home.sections"].firstMatch.exists)
+    XCTAssertTrue(app.segmentedControls["home.sections"].exists)
     menu.tap()
     let title = app.staticTexts["menu.title"]
     XCTAssertTrue(title.waitForExistence(timeout: 10))
@@ -154,8 +154,9 @@ final class ShopListUITests: XCTestCase {
     app.launchEnvironment["SHOPLIST_UI_TEST_INVENTORY"] = "1"
     app.launchArguments += ["-provider", "apple", "-classify", "NO", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
     app.launch()
-    let picker = app.descendants(matching: .any)["home.sections"].firstMatch
+    let picker = app.segmentedControls["home.sections"]
     XCTAssertTrue(picker.waitForExistence(timeout: 20))
+    XCTAssertEqual(picker.buttons.count, 2)
     let left = picker.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5))
     let right = picker.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5))
     // Move the thumb itself, not just tap the destination.
@@ -168,7 +169,7 @@ final class ShopListUITests: XCTestCase {
     XCTAssertFalse(app.buttons["stock.add"].exists)
     XCTAssertFalse(app.buttons["home.keyboard"].exists)
     let attachment = XCTAttachment(screenshot: app.screenshot())
-    attachment.name = "Draggable icon slider with mocked AI estimate and progress"
+    attachment.name = "Native Liquid Glass symbol picker with mocked AI estimate and progress"
     attachment.lifetime = .keepAlways
     add(attachment)
     row.swipeLeft()

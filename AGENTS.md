@@ -6,7 +6,7 @@
 
 ## 0. 接手前三件事（必做）
 
-1. 运行 `git status --short` 和 `git log --oneline -5`。**M3–M6 的 0.8 Build 20 候选位于独立分支 `m3-finalize`；用户未授权合并 main，先核查实际 Git 状态。**不要执行 `git reset --hard`、`git checkout --` 或删除未跟踪文件。
+1. 运行 `git status --short` 和 `git log --oneline -5`。**M3–M6 的 0.8 Build 21 候选位于独立分支 `m3-finalize`；用户未授权合并 main，先核查实际 Git 状态。**不要执行 `git reset --hard`、`git checkout --` 或删除未跟踪文件。
 2. 阅读 [`docs/Handoff.md`](docs/Handoff.md) 的 **§1 文档优先级**、**§3 设计文档 vs 实际方案差异表**、**§5 已知接线缺陷与坑**。
 3. 未经用户明确要求，**不要 `git commit` / `git push`，不要卸载手机上的 App，不要删除或外发用户的票据与数据库**。
 
@@ -20,7 +20,11 @@
 4. `docs/v2/PRD.md` 与 `docs/v2/Architecture.md` §1–5（其中的“完全离线、零网络请求”**已被推翻**，勿当现行约束）。
 5. `iPhone_Shopping_Assistant_PRD.md`（其中 **§7 周期预测算法**和 **§11 测试矩阵**仍是 M4 的规格参考，其他技术选型描述多已过时）。
 
-## 0.8 Build 20 横向跟手切换滑块（2026-12-27）
+## 0.8 Build 21 系统原生 Liquid Glass 图标分段控件（2026-12-27）
+
+按真机反馈，废弃 Build 20 自绘的胶囊和手势模拟，改为 iOS 26+ SwiftUI 原生 `Picker(.segmented)`，两个选项显式使用 SF Symbols 图标、VoiceOver 三语名称，由系统提供真正的 Liquid Glass 选中滑块、拖动、按压、吸附和减少动态效果适配；不使用自制填充、阴影、模糊或固定高度。保持导航栏内原有位置和两页数据逻辑，未修改在线模型、签名或数据库。UI 回归明确查询原生分段控件，覆盖左右拖动与点按并保存截图；视觉及手感以真机验收和实际 CI 结果为准。苹果参考：[Build a SwiftUI app with the new design](https://developer.apple.com/videos/play/wwdc2025/323/)（系统分段 Picker 在交互时自动变为 Liquid Glass）。
+
+## 历史：0.8 Build 20 横向跟手切换滑块（2026-12-27）
 
 按真机反馈，将文字分段 Picker 换为单个 SwiftUI 胶囊轨道和可连续拖动的选中滑块（清单、库存均含 SF Symbols 图标及三语文案）；松手按位置/速度吸附、轻点也可切换、选中触觉反馈，VoiceOver 支持可调操作和直接切换，减少动态效果设置得到尊重。共用工具栏保持滑块在两页切换时不重建。新增 UI 回归以双向实际拖动和点按进入两页，复用合成库存数据。未改变库存逻辑、数据、模型调用、签名配置；真机视觉与交互待验收，CI 结果以实际输出为准。
 
