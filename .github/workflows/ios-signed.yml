@@ -1,0 +1,217 @@
+name: iOS Signed Build
+
+on:
+  push:
+    branches: [main, m3-finalize]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-signed-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build_signed:
+    name: Sign development IPA (Personal Team)
+    runs-on: xcode-27
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Check signing secrets and profile validity
+        id: precheck
+        env:
+          BUILD_CERTIFICATE_BASE64: ${{ secrets.BUILD_CERTIFICATE_BASE64 }}
+          P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
+          BUILD_PROVISION_PROFILE_BASE64: ${{ secrets.BUILD_PROVISION_PROFILE_BASE64 }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${BUILD_CERTIFICATE_BASE64:-}" ] || [ -z "${P12_PASSWORD:-}" ] || \
+             [ -z "${BUILD_PROVISION_PROFILE_BASE64:-}" ] || [ -z "${KEYCHAIN_PASSWORD:-}" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::缺少签名 Secrets（BUILD_CERTIFICATE_BASE64 / P12_PASSWORD / BUILD_PROVISION_PROFILE_BASE64 / KEYCHAIN_PASSWORD），已自动跳过签名任务，不影响仓库 CI 状态。"
+            {
+              echo "## 跳过签名构建（未配置 Secrets）"
+              echo "请在仓库 Settings → Secrets and variables → Actions 中添加 4 个签名 Secrets 后，到 Actions → iOS Signed Build 手动点击 Run workflow。"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          PP_FILE="$RUNNER_TEMP/profile.mobileprovision"
+          PROFILE_PLIST="$RUNNER_TEMP/profile.plist"
+          python3 -c 'import sys, base64; open(sys.argv[1], "wb").write(base64.b64decode(sys.stdin.read()))' "$PP_FILE" <<< "$BUILD_PROVISION_PROFILE_BASE64"
+          security cms -D -i "$PP_FILE" > "$PROFILE_PLIST"
+
+          if python3 - "$PROFILE_PLIST" "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY" <<'PY'
+          import datetime, plistlib, sys
+
+          plist_path, gh_out, gh_summary = sys.argv[1], sys.argv[2], sys.argv[3]
+          with open(plist_path, "rb") as f:
+              d = plistlib.load(f)
+          exp = d["ExpirationDate"]
+          now = datetime.datetime.utcnow()
+          days = (exp - now).total_seconds() / 86400.0
+          app_id = d.get("Entitlements", {}).get("application-identifier", "")
+          devices = d.get("ProvisionedDevices", [])
+          exp_str = exp.strftime("%Y-%m-%d %H:%M UTC")
+
+          print(f"Profile: {d.get('Name')} | AppID: {app_id}")
+          print(f"Devices: {len(devices)} | Expires: {exp_str} | Days left: {days:.2f}")
+
+          if exp <= now or not devices:
+              reason = "描述文件已过期（免费个人签有效期为 7 天）" if exp <= now else "描述文件不包含任何测试设备 UDID"
+              with open(gh_out, "a") as f:
+                  f.write("ready=false\n")
+              with open(gh_summary, "a") as f:
+                  f.write(f"## 已跳过签名构建\n\n原因：{reason}（到期时间：{exp_str}）。\n\n请在 Mac 上用 Xcode 重新构建一次生成新描述文件，然后运行仓库里的 `scripts/refresh-personal-team-profile.sh` 更新 `BUILD_PROVISION_PROFILE_BASE64` Secret。\n")
+              print(f"::warning::已跳过签名：{reason}（到期 {exp_str}）。请更新 BUILD_PROVISION_PROFILE_BASE64 后重跑。")
+              sys.exit(0)
+
+          with open(gh_out, "a") as f:
+              f.write("ready=true\n")
+          with open(gh_summary, "a") as f:
+              f.write(f"## 描述文件检查通过\n\n- AppID：`{app_id}`\n- 有效期至：`{exp_str}`（剩余 {days:.1f} 天，免费个人签 7 天周期）\n- 绑定测试设备数：{len(devices)}\n")
+          PY
+          then
+            true
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::解析描述文件失败，已跳过签名任务。"
+          fi
+
+      - name: Show toolchain
+        if: steps.precheck.outputs.ready == 'true'
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks
+          swift --version
+
+      - name: Build unsigned iPhone app
+        if: steps.precheck.outputs.ready == 'true'
+        run: |
+          xcodebuild -project ShopList.xcodeproj -target ShopList -configuration Debug \
+            -sdk iphoneos \
+            SYMROOT="$PWD/.build/ci/products" OBJROOT="$PWD/.build/ci/device" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+
+      - name: Install certificate and provisioning profile
+        if: steps.precheck.outputs.ready == 'true'
+        env:
+          BUILD_CERTIFICATE_BASE64: ${{ secrets.BUILD_CERTIFICATE_BASE64 }}
+          P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
+          BUILD_PROVISION_PROFILE_BASE64: ${{ secrets.BUILD_PROVISION_PROFILE_BASE64 }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          CERTIFICATE_PATH="$RUNNER_TEMP/build_certificate.p12"
+          PP_PATH="$RUNNER_TEMP/build_pp.mobileprovision"
+          KEYCHAIN_PATH="$RUNNER_TEMP/app-signing.keychain-db"
+
+          python3 -c 'import sys, base64; open(sys.argv[1], "wb").write(base64.b64decode(sys.stdin.read()))' "$CERTIFICATE_PATH" <<< "$BUILD_CERTIFICATE_BASE64"
+          python3 -c 'import sys, base64; open(sys.argv[1], "wb").write(base64.b64decode(sys.stdin.read()))' "$PP_PATH" <<< "$BUILD_PROVISION_PROFILE_BASE64"
+          chmod 600 "$CERTIFICATE_PATH" "$PP_PATH"
+
+          # Create temporary keychain (per GitHub Actions official Xcode signing guide)
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+
+          # Import certificate and private key
+          security import "$CERTIFICATE_PATH" -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security list-keychain -d user -s "$KEYCHAIN_PATH" $(security list-keychain -d user | tr -d '"')
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+
+          # Install provisioning profile into standard location too
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          cp "$PP_PATH" "$HOME/Library/MobileDevice/Provisioning Profiles/"
+
+      - name: Codesign app and package IPA
+        if: steps.precheck.outputs.ready == 'true'
+        env:
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          APP="$PWD/.build/ci/products/Debug-iphoneos/ShopList.app"
+          KEYCHAIN_PATH="$RUNNER_TEMP/app-signing.keychain-db"
+          PROFILE_PLIST="$RUNNER_TEMP/profile.plist"
+          ENTITLEMENTS="$RUNNER_TEMP/entitlements.plist"
+
+          [ -d "$APP" ] || { echo "App bundle not found at $APP"; exit 1; }
+
+          # Unlock keychain right before signing
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+
+          # Embed provisioning profile inside .app
+          cp "$RUNNER_TEMP/profile.mobileprovision" "$APP/embedded.mobileprovision"
+          plutil -extract Entitlements xml1 -o "$ENTITLEMENTS" "$PROFILE_PLIST"
+
+          SIGNING_IDENTITY=$(security find-identity -v -p codesigning "$KEYCHAIN_PATH" | awk '/Apple Development|Apple Distribution/ {print $2; exit}')
+          [ -n "$SIGNING_IDENTITY" ] || { echo "No signing identity found in keychain"; exit 1; }
+          echo "Signing identity SHA-1: $SIGNING_IDENTITY"
+
+          # Sign nested frameworks / dylibs if present
+          if [ -d "$APP/Frameworks" ]; then
+            find "$APP/Frameworks" \( -name "*.framework" -o -name "*.dylib" \) -depth | while IFS= read -r item; do
+              codesign --force --sign "$SIGNING_IDENTITY" --keychain "$KEYCHAIN_PATH" --timestamp=none "$item"
+            done
+          fi
+
+          # Sign main app bundle with profile entitlements
+          codesign --force --sign "$SIGNING_IDENTITY" --keychain "$KEYCHAIN_PATH" \
+            --entitlements "$ENTITLEMENTS" --timestamp=none --generate-entitlement-der "$APP"
+
+          # Verify signature and print non-sensitive info
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          codesign -dvvv "$APP" 2>&1 | grep -E "^(Identifier|Format|Authority|TeamIdentifier)=" || true
+
+          # Package standard .ipa (Payload/ at zip root, no __MACOSX)
+          STAGE="$RUNNER_TEMP/ipa-stage"
+          rm -rf "$STAGE"
+          mkdir -p "$STAGE/Payload"
+          cp -R "$APP" "$STAGE/Payload/ShopList.app"
+
+          ART_DIR="$GITHUB_WORKSPACE/.build/ci/signed-artifacts"
+          mkdir -p "$ART_DIR"
+          (cd "$STAGE" && /usr/bin/zip -qry "$ART_DIR/ShopList-iphoneos-signed.ipa" Payload)
+
+          # Also provide a ditto-preserved .app zip (ready for devicectl install after unzipping)
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "$ART_DIR/ShopList-iphoneos-signed-app.zip"
+
+          EXP_TEXT=$(plutil -extract ExpirationDate raw "$PROFILE_PLIST" 2>/dev/null || echo "see profile")
+          {
+            echo ""
+            echo "## 已生成带签名的安装包"
+            echo "下载下方 Artifact \`ShopList-Xcode27-signed\`（7 天后过期），解压后包含："
+            echo "- \`ShopList-iphoneos-signed.ipa\`：标准 IPA 安装包"
+            echo "- \`ShopList-iphoneos-signed-app.zip\`：保留 macOS 元数据的 \`.app\` 压缩包（推荐用 \`devicectl\` 直接安装）"
+            echo ""
+            echo "> 免费个人签提醒：描述文件有效期至 \`$EXP_TEXT\`。到期后安装的新包会无法启动，请在 Mac 上用 Xcode 重新构建一次并运行 \`scripts/refresh-personal-team-profile.sh\` 更新 Secret 后重跑本 workflow。"
+            echo ""
+            echo "覆盖安装（保留手机原数据，切勿卸载旧 App）示例："
+            echo '```sh'
+            echo "unzip ShopList-iphoneos-signed-app.zip -d /tmp/shoplist-signed"
+            echo "xcrun devicectl device install app --device <你的设备Identifier> /tmp/shoplist-signed/ShopList.app"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload signed builds
+        if: steps.precheck.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShopList-Xcode27-signed
+          path: .build/ci/signed-artifacts/*
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Clean up keychain and secrets
+        if: ${{ always() }}
+        run: |
+          security delete-keychain "$RUNNER_TEMP/app-signing.keychain-db" 2>/dev/null || true
+          rm -f "$RUNNER_TEMP/build_certificate.p12" "$RUNNER_TEMP/build_pp.mobileprovision"
