@@ -17,6 +17,8 @@ if [ -z "$DEVICE" ]; then
   echo "No iPhone simulator runtime available." | tee "$ART/status.txt"
   exit 1
 fi
+printf "%s\n" "$DEVICE" > "$ART/device.txt"
+if [ -n "${GITHUB_ENV:-}" ]; then printf "SHOPLIST_SIMULATOR_ID=%s\n" "$DEVICE" >> "$GITHUB_ENV"; fi
 xcrun simctl boot "$DEVICE" || true
 xcrun simctl bootstatus "$DEVICE" -b
 xcrun simctl install "$DEVICE" "$APP"
@@ -40,9 +42,3 @@ sleep 2
 xcrun simctl io "$DEVICE" screenshot "$ART/home.png"
 xcrun simctl terminate "$DEVICE" "$BUNDLE" || true
 unset SIMCTL_CHILD_SHOPLIST_SMOKE_ID
-
-# Isolated XCTest UI flow uses a unique temporary app data namespace per launch.
-xcodebuild -project ShopList.xcodeproj -scheme ShopListUITest \
-  -configuration Debug -destination "id=$DEVICE" -parallel-testing-enabled NO \
-  -derivedDataPath "$PWD/.build/ci/ui-derived" -resultBundlePath "$ART/ui-tests.xcresult" \
-  SWIFT_ACTIVE_COMPILATION_CONDITIONS=SHOPLIST_SIMULATOR_TESTS test

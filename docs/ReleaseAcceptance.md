@@ -50,3 +50,6 @@ Build 10 的 Core 回归已成功：70 项测试函数（含参数化样例）�
 ## Build 11 云端确认与 Build 12 修正
 [Build 11 PR](https://github.com/pliu2021/ShopList/actions/runs/52037403411)的 70 个 Core 测试函数、90 条三语输入、30 张合成文本层票据、iPhone/模拟器编译均通过。模拟合成库 1000 清单项/10000 实购行/100 合成票据备份回环 0.361 秒、3,244,378 字节（macOS runner，非真机 p95）。
 [Build 11 签名包](https://github.com/pliu2021/ShopList/actions/runs/52037399106)已完成签名与上传；iPhone Air 模拟器成功安装并返回 App 启动 PID，但 smoke 文件缺失，后续 XCUITest 未执行。构建日志确认 Debug 配置没有定义 DEBUG，故测试代码被条件编译排除。Build 12 将隔离测试逻辑置于显式 simulator-only 编译条件（不进入签名真机包），两处模拟器构建都添加该编译条件、捕获故障截图，重跑真实烟测和 UI 测试，不虚报成功。
+
+### Simulator regression workflow separation (Build 12 unchanged)
+Build 12's signed device artifact was generated successfully, but combined simulator/UI step ran until the 30-minute job cancellation; GitHub's cancelled job currently exposes no logs/evidence blob. This does not establish that the smoke marker or XCUITest passed. Split CI into independent `iOS Signed Build` and `iOS Simulator Regression` jobs: upload smoke proof immediately, then independently build/run the isolated UI runner with bounded timeouts. App source and Build 12 device version unchanged; no signing credentials in simulator workflow.
