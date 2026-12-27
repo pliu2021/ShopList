@@ -108,11 +108,15 @@ final class ShopListUITests: XCTestCase {
     start.press(forDuration: 0.1, thenDragTo: end)
     XCTAssertTrue(close.waitForExistence(timeout: 10))
     let attachment = XCTAttachment(screenshot: app.screenshot())
-    attachment.name = "Native material side menu"
+    attachment.name = "Solid native side menu"
     attachment.lifetime = .keepAlways
     add(attachment)
-    close.tap()
+    // Close with an opposite swipe, not only the accessible close button.
+    let closeStart = app.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.46))
+    let closeEnd = app.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.46))
+    closeStart.press(forDuration: 0.1, thenDragTo: closeEnd)
     XCTAssertTrue(app.buttons["home.store"].waitForExistence(timeout: 10))
+    XCTAssertFalse(close.exists)
     app.terminate()
   }
 

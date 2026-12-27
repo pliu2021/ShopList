@@ -99,10 +99,10 @@ struct Home: View {
   @State private var completed: UUID?
   @State private var captureReceipt = false
   @State private var menuOpen = false
+  @State private var menuDrag: CGFloat? = nil
+  @GestureState private var menuGestureActive = false
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.accessibilityReduceMotion) private var reduce
-  @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-  @Environment(\.dynamicTypeSize) private var typeSize
   var motion: Animation? { reduce ? nil : .snappy(duration: 0.36) }
 
   @AppStorage("filter") private var filter = ""
@@ -177,19 +177,38 @@ struct Home: View {
 
   private func showMenu() {
     guard !menuOpen, inputMode == nil, panel == nil, !captureReceipt else { return }
-    withAnimation(motion) { menuOpen = true }
+    withAnimation(motion) { menuOpen = true; menuDrag = nil }
   }
   private func closeMenu() {
-    withAnimation(motion) { menuOpen = false }
+    withAnimation(motion) { menuOpen = false; menuDrag = nil }
   }
   private var leadingMenuGesture: some Gesture {
-    // Limit activation to a deliberate leading-edge horizontal pull. Vertical
-    // scrolling, row taps, and trailing edit swipe actions retain their behavior.
-    DragGesture(minimumDistance: 24, coordinateSpace: .global)
-      .onEnded { value in
+    DragGesture(minimumDistance: 8, coordinateSpace: .global)
+      .updating($menuGestureActive) { _, state, transaction in
+        state = true
+        transaction.animation = nil
+      }
+      .onChanged { value in
+        guard inputMode == nil, panel == nil, !captureReceipt else { return }
         let dx = value.translation.width, dy = value.translation.height
-        guard value.startLocation.x < 64, dx > 84, abs(dx) > abs(dy) * 1.65 else { return }
-        showMenu()
+        // Lock into a deliberate horizontal gesture. Once acquired, both
+        // directions track the finger, including a reversal before release.
+        if menuDrag == nil {
+          guard abs(dx) > abs(dy) * 1.5 else { return }
+          guard menuOpen ? dx < 0 : (value.startLocation.x < 64 && dx > 0) else { return }
+        }
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { menuDrag = dx }
+      }
+      .onEnded { value in
+        guard menuDrag != nil else { return }
+        // Velocity may settle a short flick; a small slow drag snaps back.
+        let dx = value.translation.width
+        let projected = value.predictedEndTranslation.width
+        let opens = menuOpen ? !(dx < -120 || projected < -160)
+                             : (dx > 120 || projected > 160)
+        withAnimation(motion) { menuOpen = opens; menuDrag = nil }
       }
   }
   private func openPanel(_ p: Panel) {
@@ -238,8 +257,12 @@ struct Home: View {
   }
   private var sideMenu: some View {
     GeometryReader { geometry in
+      let width = min(geometry.size.width * 0.84, 340)
+      let translation = menuDrag ?? 0
+      let openDistance = min(width, max(0, (menuOpen ? width : 0) + translation))
       ZStack(alignment: .leading) {
-        Color.primary.opacity(0.07)
+        // A stationary dimmer (not a moving blur panel), fading with position.
+        Color.black.opacity(0.10 * Double(openDistance / max(1, width)))
           .ignoresSafeArea()
           .contentShape(Rectangle())
           .onTapGesture { closeMenu() }
@@ -264,25 +287,21 @@ struct Home: View {
           .padding(.top, 14)
           menuItems
         }
-        .frame(width: min(geometry.size.width * 0.84, 340), height: geometry.size.height,
-               alignment: .topLeading)
+        .frame(width: width, height: geometry.size.height, alignment: .topLeading)
         .background {
-          Rectangle().fill(.regularMaterial).ignoresSafeArea(edges: .vertical)
+          Rectangle().fill(Color(uiColor: .systemBackground)).ignoresSafeArea(edges: .vertical)
         }
         .overlay(alignment: .trailing) {
-          Rectangle().fill(Color.secondary.opacity(0.16)).frame(width: 0.5).ignoresSafeArea(edges: .vertical)
+          Rectangle().fill(Color.secondary.opacity(0.18)).frame(width: 0.5).ignoresSafeArea(edges: .vertical)
             .accessibilityHidden(true)
         }
-        .simultaneousGesture(
-          DragGesture(minimumDistance: 24, coordinateSpace: .global)
-            .onEnded { value in
-              let dx = value.translation.width, dy = value.translation.height
-              if dx < -72 && abs(dx) > abs(dy) * 1.65 { closeMenu() }
-            }
-        )
+        // The entire solid drawer moves as one surface; no material or blur.
+        .offset(x: openDistance - width)
         .accessibilityAddTraits(.isModal)
       }
     }
+    .allowsHitTesting(menuOpen)
+    .accessibilityHidden(!menuOpen)
   }
   var listWithCheckout: some View {
     listContent.toolbar { controls }
@@ -348,6 +367,7 @@ struct Home: View {
             filter = plan.store
             panel = nil
             menuOpen = false
+            menuDrag = nil
             inputMode = nil
           }
           reminders.openedPlan = nil
@@ -395,16 +415,10 @@ struct Home: View {
           }
         }
     }
-    .simultaneousGesture(leadingMenuGesture)
-    .blur(radius: menuOpen && !reduceTransparency ? 2 : 0)
     .accessibilityHidden(inputMode != nil || menuOpen)
     .allowsHitTesting(inputMode == nil && !menuOpen)
     .overlay(alignment: .leading) {
-      if menuOpen {
-        sideMenu
-          .transition(reduce ? .opacity : .move(edge: .leading).combined(with: .opacity))
-          .zIndex(1)
-      }
+      sideMenu.zIndex(1)
     }
     .overlay(alignment: .bottom) {
       if let mode = inputMode {
@@ -418,19 +432,24 @@ struct Home: View {
             }
             .frame(height: min(geometry.size.height, max(240, geometry.size.height * 0.54)))
             .frame(maxWidth: .infinity)
-            // A full-width material, softly fading at the top, leaves the list
-            // perceptible underneath. Native keyboard safe areas are respected.
-            .background {
+            // The material extends well above the input surface; the top
+            // 42% gradually fades into the list instead of a short hard edge.
+            .background(alignment: .bottom) {
               Rectangle()
                 .fill(.thinMaterial)
                 .mask {
                   LinearGradient(stops: [
                     .init(color: .clear, location: 0),
-                    .init(color: .black, location: 0.09),
+                    .init(color: .black.opacity(0.08), location: 0.11),
+                    .init(color: .black.opacity(0.30), location: 0.22),
+                    .init(color: .black.opacity(0.67), location: 0.34),
+                    .init(color: .black, location: 0.45),
                     .init(color: .black, location: 1)
                   ], startPoint: .top, endPoint: .bottom)
                 }
+                .frame(height: min(geometry.size.height, max(280, geometry.size.height * 0.75)))
                 .ignoresSafeArea(edges: .bottom)
+                .allowsHitTesting(false)
             }
             .accessibilityAddTraits(.isModal)
           }
@@ -439,8 +458,14 @@ struct Home: View {
         .zIndex(2)
       }
     }
+    .simultaneousGesture(leadingMenuGesture)
+    .onChange(of: menuGestureActive) { _, active in
+      // A system interruption may cancel a gesture without calling onEnded.
+      if !active && menuDrag != nil {
+        withAnimation(motion) { menuDrag = nil }
+      }
+    }
     .animation(motion, value: inputMode)
-    .animation(motion, value: menuOpen)
   }
   func checkout() {
     let lines = basket
@@ -462,20 +487,14 @@ struct Home: View {
           .font(.title2.weight(.light))
           .foregroundStyle(item.check == nil ? Color.secondary : Color.teal)
           .accessibilityHidden(true)
-        if typeSize.isAccessibilitySize {
-          VStack(alignment: .leading, spacing: 5) {
-            itemName(item)
-            itemAmount(item)
-          }
-          .frame(maxWidth: .infinity, alignment: .leading)
-        } else {
-          HStack(alignment: .firstTextBaseline, spacing: 12) {
-            itemName(item)
-              .frame(maxWidth: .infinity, alignment: .leading)
-              .layoutPriority(1)
-            itemAmount(item)
-          }
+        // Always reserve a separate full-width line for recorded quantity
+        // and unit, so long names cannot compress the amount to zero width.
+        VStack(alignment: .leading, spacing: 4) {
+          itemName(item)
+          itemAmount(item)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .layoutPriority(1)
         if let covered = model.transit[item.id] {
           Image(systemName: "shippingbox")
             .font(.body).foregroundStyle(.secondary)
@@ -501,22 +520,19 @@ struct Home: View {
   }
   @ViewBuilder private func itemAmount(_ item: Item) -> some View {
     if !item.quantity.clean.isEmpty || !item.unit.clean.isEmpty {
-      HStack(alignment: .firstTextBaseline, spacing: 5) {
-        if !item.quantity.clean.isEmpty {
-          Text(item.quantity)
-            .font(.title3.weight(.semibold))
-            .monospacedDigit()
-            .foregroundStyle(item.check == nil ? Color.primary : Color.secondary)
-            .strikethrough(item.check != nil)
-        }
-        if !item.unit.clean.isEmpty {
-          Text(item.unit)
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-            .strikethrough(item.check != nil)
-        }
-      }
-      .fixedSize(horizontal: false, vertical: true)
+      // Concatenated Text retains each style while allowing the entire
+      // amount line to wrap at large Dynamic Type sizes.
+      (Text(item.quantity.clean)
+        .font(.title3.weight(.semibold))
+        .monospacedDigit()
+        .foregroundColor(item.check == nil ? .teal : .secondary)
+       + Text(!item.quantity.clean.isEmpty && !item.unit.clean.isEmpty ? " " : "")
+       + Text(item.unit.clean)
+        .font(.subheadline.weight(.medium))
+        .foregroundColor(.secondary))
+        .strikethrough(item.check != nil)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
   }
   private func rowAccessibilityValue(_ item: Item) -> String {
