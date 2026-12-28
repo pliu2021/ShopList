@@ -124,11 +124,13 @@ final class ShopListUITests: XCTestCase {
     let allStores = app.buttons["All stores"].firstMatch
     XCTAssertTrue(allStores.waitForExistence(timeout: 5))
     allStores.tap()
+    XCTAssertTrue(title.waitForNonExistence(timeout: 10))
     XCTAssertTrue(menu.waitForExistence(timeout: 10))
     // Tap the scrim outside the drawer to dismiss, instead of an x button.
     menu.tap()
     XCTAssertTrue(title.waitForExistence(timeout: 10))
     app.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.55)).tap()
+    XCTAssertTrue(title.waitForNonExistence(timeout: 10))
     XCTAssertTrue(menu.waitForExistence(timeout: 10))
     // The drawer can also be opened with a deliberate leading horizontal drag.
     let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.09, dy: 0.46))
@@ -143,8 +145,8 @@ final class ShopListUITests: XCTestCase {
     let closeStart = app.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.46))
     let closeEnd = app.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.46))
     closeStart.press(forDuration: 0.1, thenDragTo: closeEnd)
+    XCTAssertTrue(title.waitForNonExistence(timeout: 10))
     XCTAssertTrue(menu.waitForExistence(timeout: 10))
-    XCTAssertFalse(title.exists)
     app.terminate()
   }
 
@@ -160,7 +162,11 @@ final class ShopListUITests: XCTestCase {
     let left = picker.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5))
     let right = picker.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5))
     // Move the thumb itself, not just tap the destination.
-    left.press(forDuration: 0.1, thenDragTo: right)
+    left.press(forDuration: 0.35, thenDragTo: right, withVelocity: .slow, thenHoldForDuration: 0.15)
+    let afterDrag = XCTAttachment(screenshot: app.screenshot())
+    afterDrag.name = "Native picker after shopping-to-inventory thumb drag"
+    afterDrag.lifetime = .keepAlways
+    add(afterDrag)
     let row = app.descendants(matching: .any)["stock.row.Milk"].firstMatch
     XCTAssertTrue(row.waitForExistence(timeout: 10))
     let estimated = NSPredicate(format: "label CONTAINS %@", "AI estimate")
@@ -182,7 +188,7 @@ final class ShopListUITests: XCTestCase {
     right.tap()
     XCTAssertTrue(row.waitForExistence(timeout: 10))
     XCTAssertTrue(row.label.contains("Confirmed empty"))
-    right.press(forDuration: 0.1, thenDragTo: left)
+    right.press(forDuration: 0.35, thenDragTo: left, withVelocity: .slow, thenHoldForDuration: 0.15)
     XCTAssertTrue(app.buttons["home.keyboard"].waitForExistence(timeout: 10))
     XCTAssertFalse(app.buttons["home.item.Milk"].exists)
     app.terminate()

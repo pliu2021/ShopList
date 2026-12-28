@@ -216,33 +216,40 @@ struct Home: View {
   private func closeMenu() {
     withAnimation(motion) { menuOpen = false; menuDrag = nil }
   }
-  private var leadingMenuGesture: some Gesture {
+  private func leadingMenuGesture(opening: Bool) -> some Gesture {
     DragGesture(minimumDistance: 8, coordinateSpace: .global)
       .updating($menuGestureActive) { _, state, transaction in
         state = true
         transaction.animation = nil
       }
       .onChanged { value in
-        guard inputMode == nil, panel == nil, !captureReceipt else { return }
+        guard inputMode == nil, panel == nil, !captureReceipt, menuOpen != opening else { return }
         let dx = value.translation.width, dy = value.translation.height
         // Lock into a deliberate horizontal gesture. Once acquired, both
         // directions track the finger, including a reversal before release.
         if menuDrag == nil {
           guard abs(dx) > abs(dy) * 1.5 else { return }
-          guard menuOpen ? dx < 0 : (value.startLocation.x < 64 && dx > 0) else { return }
+          guard opening ? (value.startLocation.x < 64 && dx > 0) : dx < 0 else { return }
         }
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
         withTransaction(transaction) { menuDrag = dx }
       }
       .onEnded { value in
-        guard menuDrag != nil else { return }
-        // Velocity may settle a short flick; a small slow drag snaps back.
-        let dx = value.translation.width
+        guard inputMode == nil, panel == nil, !captureReceipt, menuOpen != opening else { return }
+        // GestureState can reset before onEnded runs. Decide the final state
+        // from the actual completed gesture, not the transient drag offset.
+        let dx = value.translation.width, dy = value.translation.height
         let projected = value.predictedEndTranslation.width
-        let opens = menuOpen ? !(dx < -120 || projected < -160)
-                             : (dx > 120 || projected > 160)
-        withAnimation(motion) { menuOpen = opens; menuDrag = nil }
+        let horizontal = abs(dx) > abs(dy) * 1.5
+        let validStart = !opening || value.startLocation.x < 64
+        let commits = horizontal && validStart &&
+          (opening ? (dx > 120 || (dx > 8 && projected > 160))
+                   : (dx < -120 || (dx < -8 && projected < -160)))
+        withAnimation(motion) {
+          if commits { menuOpen = opening }
+          menuDrag = nil
+        }
       }
   }
   private func openPanel(_ p: Panel) {
@@ -321,6 +328,7 @@ struct Home: View {
           .ignoresSafeArea()
           .contentShape(Rectangle())
           .onTapGesture { closeMenu() }
+          .simultaneousGesture(leadingMenuGesture(opening: false))
           .accessibilityHidden(true)
         VStack(spacing: 12) {
           Text(L(section == .shoppingList ? "list" : "stock.title"))
@@ -342,6 +350,9 @@ struct Home: View {
         }
         // The entire solid drawer moves as one surface; no material or blur.
         .offset(x: openDistance - width)
+        // The drawer owns its closing gesture, independently of the disabled
+        // navigation stack and the scroll view's vertical interaction.
+        .simultaneousGesture(leadingMenuGesture(opening: false))
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
         // The standard VoiceOver two-finger scrub dismisses the drawer
@@ -405,8 +416,14 @@ struct Home: View {
   var body: some View {
     NavigationStack {
       Group {
-        if section == .shoppingList { listWithCheckout }
-        else { InventoryView(model: model, cache: inventoryCache) }
+        // Attach the leading-edge pan only to page content. A drag on the
+        // native toolbar picker must never compete with the drawer recognizer.
+        if section == .shoppingList {
+          listWithCheckout.simultaneousGesture(leadingMenuGesture(opening: true))
+        } else {
+          InventoryView(model: model, cache: inventoryCache)
+            .simultaneousGesture(leadingMenuGesture(opening: true))
+        }
       }
         .toolbar { controls }
         .onChange(of: scenePhase) { _, phase in
@@ -527,7 +544,6 @@ struct Home: View {
         .zIndex(2)
       }
     }
-    .simultaneousGesture(leadingMenuGesture)
     .onChange(of: menuGestureActive) { _, active in
       // A system interruption may cancel a gesture without calling onEnded.
       if !active && menuDrag != nil {

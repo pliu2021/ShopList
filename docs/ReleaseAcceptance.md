@@ -112,7 +112,11 @@ Build 12's signed device artifact was generated successfully, but combined simul
 
 M0–M6 功能代码已完成本轮增量交付，仍称为**可安装发布候选**而不是正式经过全面真机测试的版本。保留 UI 测试以便在有稳定 Xcode/模拟器环境时复跑。云端测试不使用真实模型账户，不用真实小票，不覆盖安装用户 iPhone。签名包只适用注册设备；不要卸载旧包。如果用户发现真机故障，记录具体输入/系统状态后继续修复，不擅自删除数据。
 
-## 0.8 Build 21 系统原生 Liquid Glass 图标分段控件（2026-12-27）
+## 0.8 Build 22 原生切换与抽屉手势回归修复（2026-12-28）
+
+Build 21 的模拟器实际编译、安装、启动正常，UI 3/5 通过；原生分段拖动及抽屉反向关闭未通过，签名任务在执行前取消。Build 22 保持 SwiftUI 原生 Liquid Glass 图标 Picker，将抽屉开启手势限定于页面内容，关闭手势绑定抽屉及遮罩，避免导航栏与原生分段选择器竞争；结束时从真实手势判定吸附而不依赖可能提前重置的瞬态偏移。保留双向拖动、按键/遮罩关闭、库存估计、左滑清零与重启检查；UI 测试加入真实慢速拖动、拖动截图和异步消失等待，不用点按替代失败的拖动。未更改模型、数据、签名配置；Build 22 CI 结果待验证。
+
+## 历史：0.8 Build 21 系统原生 Liquid Glass 图标分段控件（2026-12-27）
 
 按真机反馈，废弃 Build 20 自绘的胶囊和手势模拟，改为 iOS 26+ SwiftUI 原生 `Picker(.segmented)`，两个选项显式使用 SF Symbols 图标、VoiceOver 三语名称，由系统提供真正的 Liquid Glass 选中滑块、拖动、按压、吸附和减少动态效果适配；不使用自制填充、阴影、模糊或固定高度。保持导航栏内原有位置和两页数据逻辑，未修改在线模型、签名或数据库。UI 回归明确查询原生分段控件，覆盖左右拖动与点按并保存截图；视觉及手感以真机验收和实际 CI 结果为准。苹果参考：[Build a SwiftUI app with the new design](https://developer.apple.com/videos/play/wwdc2025/323/)（系统分段 Picker 在交互时自动变为 Liquid Glass）。
 

@@ -3,13 +3,17 @@
 > **最后更新**：2026-12-27（GMT+1）
 > **对应版本**：`MARKETING_VERSION = 0.8`，`CURRENT_PROJECT_VERSION = 21`（独立候选；云端验证待 CI；用户提出新增平行库存板块）
 > **Git 状态更新**：用户授权在 `m3-finalize` 独立分支继续 M3–M6，未合并 main。接手后检查实际 Git 状态，不要 `git checkout --` / `git reset --hard`。
-> **最新证据与真机验收**：[ReleaseAcceptance.md](ReleaseAcceptance.md)。下方过往 Build 4–11 的历史段落和未实现项保留用于追溯，若与 Build 21 当前代码/最新发布记录冲突以后者为准。
+> **最新证据与真机验收**：[ReleaseAcceptance.md](ReleaseAcceptance.md)。下方过往 Build 4–11 的历史段落和未实现项保留用于追溯，若与 Build 22 当前代码/最新发布记录冲突以后者为准。
 > **本文用途**：给任何接手本仓库的 agent（Codex / Claude Code / WorkBuddy / 人类开发者）提供**以代码实测为准**的现状基线，防止被早期“纯离线、多表 SwiftData、OCR+规则为主”的设计稿带偏。
 > 根目录 `AGENTS.md` 是快速入口规则，本文是完整细节。两者均受 Git 跟踪；`.workbuddy/memory/` 被 `.gitignore` 忽略，只对本机当前工作区有效。
 
 ---
 
-## 0.8 Build 21 系统原生 Liquid Glass 图标分段控件（2026-12-27）
+## 0.8 Build 22 原生切换与抽屉手势回归修复（2026-12-28）
+
+Build 21 的模拟器实际编译、安装、启动正常，UI 3/5 通过；原生分段拖动及抽屉反向关闭未通过，签名任务在执行前取消。Build 22 保持 SwiftUI 原生 Liquid Glass 图标 Picker，将抽屉开启手势限定于页面内容，关闭手势绑定抽屉及遮罩，避免导航栏与原生分段选择器竞争；结束时从真实手势判定吸附而不依赖可能提前重置的瞬态偏移。保留双向拖动、按键/遮罩关闭、库存估计、左滑清零与重启检查；UI 测试加入真实慢速拖动、拖动截图和异步消失等待，不用点按替代失败的拖动。未更改模型、数据、签名配置；Build 22 CI 结果待验证。
+
+## 历史：0.8 Build 21 系统原生 Liquid Glass 图标分段控件（2026-12-27）
 
 按真机反馈，废弃 Build 20 自绘的胶囊和手势模拟，改为 iOS 26+ SwiftUI 原生 `Picker(.segmented)`，两个选项显式使用 SF Symbols 图标、VoiceOver 三语名称，由系统提供真正的 Liquid Glass 选中滑块、拖动、按压、吸附和减少动态效果适配；不使用自制填充、阴影、模糊或固定高度。保持导航栏内原有位置和两页数据逻辑，未修改在线模型、签名或数据库。UI 回归明确查询原生分段控件，覆盖左右拖动与点按并保存截图；视觉及手感以真机验收和实际 CI 结果为准。苹果参考：[Build a SwiftUI app with the new design](https://developer.apple.com/videos/play/wwdc2025/323/)（系统分段 Picker 在交互时自动变为 Liquid Glass）。
 
