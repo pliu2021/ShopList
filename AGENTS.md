@@ -4,6 +4,8 @@
 > **完整交接细节与“设计文档 vs 实际实现”对照表**：请先读 [`docs/Handoff.md`](docs/Handoff.md)。
 > 本文只放最高优先级规则与速查命令；细节以代码和 `docs/Handoff.md` 为准。
 
+> **当前已确认产品设计与需求（2027-01-01）**：先读 [`docs/CurrentDesign.md`](docs/CurrentDesign.md)，把用户最新反馈补入该文件；与旧设计冲突时以最新明确指示为准。
+
 ## 0. 接手前三件事（必做）
 
 1. 运行 `git status --short` 和 `git log --oneline -5`。**M3–M6 的 0.8 Build 22 候选位于独立分支 `m3-finalize`；用户未授权合并 main，先核查实际 Git 状态。**不要执行 `git reset --hard`、`git checkout --` 或删除未跟踪文件。
