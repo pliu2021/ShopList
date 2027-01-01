@@ -1,3 +1,5 @@
 "NSMicrophoneUsageDescription" = "按下麦克风后录入购物需求，不保存录音。";
 "NSSpeechRecognitionUsageDescription" = "在本机将购物语音转换为可编辑文字。";
 "NSCameraUsageDescription" = "用于拍摄纸质购物小票并导入购物记录。";
+
+"NSLocationWhenInUseUsageDescription" = "在你选择时保存常去门店的位置，并用于可选的到店提醒。";

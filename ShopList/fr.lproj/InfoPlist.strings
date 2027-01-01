@@ -1,3 +1,5 @@
 "NSMicrophoneUsageDescription" = "Dictez vos courses sans conserver l’audio.";
 "NSSpeechRecognitionUsageDescription" = "Transcrire vos demandes sur cet appareil.";
 "NSCameraUsageDescription" = "Utilisé pour scanner les tickets de caisse afin d’importer vos achats.";
+
+"NSLocationWhenInUseUsageDescription" = "Enregistrer le lieu d’achat choisi pour des rappels facultatifs à l’arrivée.";

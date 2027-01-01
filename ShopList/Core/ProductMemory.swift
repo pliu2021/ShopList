@@ -159,8 +159,9 @@ enum ProductMemory {
       synonyms: ["高汤块", "高汤", "浓汤宝", "bouillon", "stock cubes", "stock cube"]),
   ]
 
-  static var conceptMap: [String: ProductConcept] {
-    Dictionary(uniqueKeysWithValues: concepts.map { ($0.key, $0) })
+  static let conceptMap: [String: ProductConcept] = Dictionary(uniqueKeysWithValues: concepts.map { ($0.key, $0) })
+  private static let normalizedConcepts = concepts.map { concept in
+    (concept: concept, phrases: concept.synonyms.map(normalize))
   }
 
   static func normalize(_ text: String) -> String {
@@ -252,9 +253,9 @@ enum ProductMemory {
     var bestConcept: ProductConcept?
     var bestScore = 0
     var tied = false
-    for concept in concepts {
-      for synonym in concept.synonyms {
-        let phrase = normalize(synonym)
+    for entry in normalizedConcepts {
+      let concept = entry.concept
+      for phrase in entry.phrases {
         guard containsPhrase(phrase, in: norm) else { continue }
         let score = phraseScore(phrase)
         if score > bestScore {

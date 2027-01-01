@@ -598,3 +598,121 @@ import CryptoKit
   r = b.receipt(r.id)!
   #expect(r.validStructure)
 }
+
+@Test func stableSourceIdentityAndLegacyReceipt() throws {
+  let first = Data("first image bytes".utf8)
+  let second = Data("second image bytes".utf8)
+  let source = ReceiptEngine.sourceHash(for: [first, second])
+  #expect(source == ReceiptEngine.sourceHash(for: [first, second]))
+  #expect(source != ReceiptEngine.sourceHash(for: [second, first]))
+  #expect(ReceiptEngine.sourceHash(for: [first]) == first.sha256Hex)
+  let originalPDF = Data("old PDF metadata".utf8).sha256Hex
+  let recreatedPDF = Data("new PDF metadata".utf8).sha256Hex
+  let draft = ReceiptRecord(contentHash: originalPDF, sourceContentHash: source)
+  var book = Book()
+  try book.upsertReceiptDraft(draft)
+  #expect(ReceiptEngine.exactImportMatch(contentHash: recreatedPDF, sourceHash: source, in: book)?.id == draft.id)
+  #expect(ReceiptEngine.exactImportMatch(contentHash: recreatedPDF, sourceHash: source, in: book, excluding: draft.id) == nil)
+  #expect(ReceiptEngine.exactImportMatch(contentHash: recreatedPDF, sourceHash: nil, in: book) == nil)
+  let legacy = ReceiptRecord(contentHash: first.sha256Hex)
+  try book.upsertReceiptDraft(legacy)
+  let restored = try Book.read(book.export())
+  #expect(restored.receipt(legacy.id)?.sourceContentHash == nil)
+  #expect(ReceiptEngine.exactImportMatch(contentHash: recreatedPDF, sourceHash: first.sha256Hex, in: restored)?.id == legacy.id)
+  #expect(ReceiptEngine.exactImportMatch(contentHash: "", sourceHash: "", in: restored) == nil)
+}
+
+@Test func batchImportDefaultsAndExplicitChoice() {
+  let single = ReceiptImportSelection.resolve(count: 1, requestedMode: .current,
+    modeExplicitlyChosen: false, mergeImages: false)
+  #expect(single == ReceiptImportSelection(mode: .current, mergeImages: false))
+  let batch = ReceiptImportSelection.resolve(count: 4, requestedMode: .current,
+    modeExplicitlyChosen: false, mergeImages: false)
+  #expect(batch == ReceiptImportSelection(mode: .history, mergeImages: false))
+  let explicit = ReceiptImportSelection.resolve(count: 4, requestedMode: .current,
+    modeExplicitlyChosen: true, mergeImages: false)
+  #expect(explicit == ReceiptImportSelection(mode: .current, mergeImages: false))
+  let merged = ReceiptImportSelection.resolve(count: 4, requestedMode: .current,
+    modeExplicitlyChosen: false, mergeImages: true)
+  #expect(merged == ReceiptImportSelection(mode: .current, mergeImages: true))
+}
+
+@Test func lightBackupAndRestoreStaging() throws {
+  let pdf = Data("dummy invoice bytes".utf8)
+  let original = ReceiptRecord(assetName: "original.pdf", assetKind: "pdf",
+    assetSHA256: pdf.sha256Hex, assetByteCount: pdf.count, rawText: "fictitious")
+  var book = Book()
+  try book.upsertReceiptDraft(original)
+  var loaderCalled = false
+  let light = try BackupArchive.encode(book: book, includeAssets: false) { _ in
+    loaderCalled = true
+    return pdf
+  }
+  #expect(!loaderCalled)
+  let lightDecoded = try BackupArchive.decode(light.data)
+  #expect(light.omitted == [original.assetName])
+  #expect(lightDecoded.assets.isEmpty)
+  #expect(lightDecoded.book.receipt(original.id)?.assetName == "")
+  #expect(lightDecoded.book.receipt(original.id)?.rawText == original.rawText)
+  #expect(book.receipt(original.id)?.assetName == "original.pdf")
+  let content = ArchiveContents(book: book, assets: [original.assetName: pdf])
+  let staged = try content.preparedForRestore { "fresh.\($0)" }
+  #expect(staged.assets == ["fresh.pdf": pdf])
+  #expect(staged.book.receipt(original.id)?.assetName == "fresh.pdf")
+  #expect(staged.book.receipt(original.id)?.assetSHA256 == original.assetSHA256)
+  #expect(content.book.receipt(original.id)?.assetName == original.assetName)
+  #expect(throws: ListError.self) { try content.preparedForRestore { "original.\($0)" } }
+  #expect(throws: ListError.self) { try content.preparedForRestore { "../bad.\($0)" } }
+  let corrupt = ArchiveContents(book: book, assets: [original.assetName: Data("bad".utf8)])
+  #expect(throws: ListError.self) { try corrupt.preparedForRestore { "fresh.\($0)" } }
+  let metadataOnly = try ArchiveContents(book: book, assets: [:]).preparedForRestore { "fresh.\($0)" }
+  #expect(metadataOnly.assets.isEmpty)
+  #expect(metadataOnly.book.receipt(original.id)?.assetName == "")
+}
+
+@Test func backupRejectsTooManyAttachmentsBeforeExport() throws {
+  let data = Data("x".utf8)
+  var book = Book()
+  book.receipts = (0...BackupArchive.maxAssets).map { index in
+    ReceiptRecord(assetName: "asset-\(index).jpg", assetKind: "jpg",
+      assetSHA256: data.sha256Hex, assetByteCount: data.count)
+  }
+  #expect(throws: ListError.self) { try BackupArchive.encode(book: book) { _ in data } }
+  let light = try BackupArchive.encode(book: book, includeAssets: false) { _ in data }
+  let decoded = try BackupArchive.decode(light.data)
+  #expect(decoded.assets.isEmpty)
+  #expect(decoded.book.receiptList.count == BackupArchive.maxAssets + 1)
+}
+
+@Test func stagedRestoreRollsBackOnWriteOrCommitFailure() throws {
+  let originalData = Data("original".utf8)
+  let incoming = Data("incoming".utf8)
+  let first = ReceiptRecord(assetName: "a.jpg", assetKind: "jpg",
+    assetSHA256: incoming.sha256Hex, assetByteCount: incoming.count)
+  let second = ReceiptRecord(assetName: "b.jpg", assetKind: "jpg",
+    assetSHA256: incoming.sha256Hex, assetByteCount: incoming.count)
+  var replacement = Book()
+  replacement.receipts = [first, second]
+  let content = ArchiveContents(book: replacement, assets: ["a.jpg": incoming, "b.jpg": incoming])
+  var storage = ["old.jpg": originalData]
+  var committed = false
+  #expect(throws: ListError.self) {
+    try content.installSafely(stage: { name, data in
+      if name == "b.jpg" { throw ListError.invalid }
+      storage[name] = data
+    }, commit: { _ in committed = true }, discard: { storage.removeValue(forKey: $0) })
+  }
+  #expect(!committed)
+  #expect(storage == ["old.jpg": originalData])
+  #expect(throws: ListError.self) {
+    try content.installSafely(stage: { storage[$0] = $1 },
+      commit: { _ in throw ListError.stale }, discard: { storage.removeValue(forKey: $0) })
+  }
+  #expect(storage == ["old.jpg": originalData])
+  try content.installSafely(stage: { storage[$0] = $1 }, commit: { book in
+    #expect(book == replacement)
+    committed = true
+  }, discard: { storage.removeValue(forKey: $0) })
+  #expect(committed)
+  #expect(storage == ["old.jpg": originalData, "a.jpg": incoming, "b.jpg": incoming])
+}

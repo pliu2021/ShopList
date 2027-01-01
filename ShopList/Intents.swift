@@ -21,10 +21,13 @@ struct AddShoppingItems: AppIntent {
   @Parameter(title: "Items", requestValueDialog: "What do you need?") var text: String
   @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
     let model = try shop()
-    guard ShoppingAssistant.available else { throw ShortcutFailure.noModel }
     let plan: ListPlan
     do {
-      plan = try await ShoppingAssistant.plan(text, book: model.book, store: "", scope: .add)
+      if ShoppingAssistant.available {
+        do { plan = try await ShoppingAssistant.plan(text, book: model.book, store: "", scope: .add) }
+        catch is CancellationError { throw CancellationError() }
+        catch { plan = try OfflineEntry.add(text, book: model.book) }
+      } else { plan = try OfflineEntry.add(text, book: model.book) }
     } catch { throw ShortcutFailure.review }
     guard !plan.edits.isEmpty else { throw ShortcutFailure.review }
     let preview = plan.preview
@@ -54,9 +57,9 @@ struct GetPurchaseSuggestions: AppIntent {
   @MainActor func perform() async throws -> some IntentResult & ReturnsValue<String>
     & ProvidesDialog
   {
-    let names = try shop().book.suggestedNames
+    let names = ShoppingPrediction.predictions(in: try shop().book).filter(\.due).map(\.name)
     let response =
-      names.isEmpty ? L("noneEmpty") : L("reportedEmpty") + " " + names.joined(separator: ", ")
+      names.isEmpty ? L("insights.none") : L("insights.due") + " " + names.joined(separator: ", ")
     return .result(value: response, dialog: "\(response)")
   }
 }
@@ -68,10 +71,13 @@ struct ReportInventory: AppIntent {
   var text: String
   @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
     let model = try shop()
-    guard ShoppingAssistant.available else { throw ShortcutFailure.noModel }
     let plan: ListPlan
     do {
-      plan = try await ShoppingAssistant.plan(text, book: model.book, store: "", scope: .inventory)
+      if ShoppingAssistant.available {
+        do { plan = try await ShoppingAssistant.plan(text, book: model.book, store: "", scope: .inventory) }
+        catch is CancellationError { throw CancellationError() }
+        catch { plan = try OfflineEntry.inventory(text, book: model.book) }
+      } else { plan = try OfflineEntry.inventory(text, book: model.book) }
     } catch { throw ShortcutFailure.review }
     guard !plan.edits.isEmpty else { throw ShortcutFailure.review }
     let preview = plan.preview

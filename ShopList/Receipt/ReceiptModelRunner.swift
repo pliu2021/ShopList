@@ -41,26 +41,44 @@ private func preferredReceiptLanguage() -> String {
 @MainActor enum ReceiptModelRunner {
   static func parse(
     bundle: PreparedReceiptBundle, mode: ReceiptImportMode, model: Model,
-    localOnly: Bool = false
+    localOnly: Bool = false, existing: ReceiptRecord? = nil
   ) async throws -> ReceiptParseOutcome {
     try Task.checkCancellation()
-    let receiptID = UUID()
-    let assetName = "\(receiptID.uuidString).\(bundle.assetKind)"
+    let receiptID = existing?.id ?? UUID()
+    let assetName = existing?.assetName ?? "\(receiptID.uuidString).\(bundle.assetKind)"
     let assetBytes = bundle.assetData
-    _ = try await Task.detached(priority: .userInitiated) {
-      try ReceiptAssetStore.save(assetBytes, name: assetName)
-    }.value
-    let contentHash = assetBytes.sha256Hex
+    if existing == nil {
+      _ = try await Task.detached(priority: .userInitiated) {
+        try ReceiptAssetStore.save(assetBytes, name: assetName)
+      }.value
+    }
+    let contentHash = existing?.contentHash ?? assetBytes.sha256Hex
+    let assetByteCount = existing?.assetByteCount ?? assetBytes.count
+    let keepAsset = existing?.keepAsset ?? model.keepReceiptOriginals
+    let sourceKind = existing?.sourceKind ?? bundle.sourceKind
+    func preserveIdentity(_ receipt: ReceiptRecord) -> ReceiptRecord {
+      var result = receipt
+      result.id = receiptID
+      result.sourceKind = sourceKind
+      result.sourceContentHash = existing == nil ? bundle.sourceContentHash : existing?.sourceContentHash
+      if let existing {
+        result.assetSHA256 = existing.assetSHA256
+        result.assetKind = existing.assetKind
+        result.assetByteCount = existing.assetByteCount
+        result.createdAt = existing.createdAt
+        result.zone = existing.zone
+      }
+      return result
+    }
 
     func localDraft() -> ReceiptRecord {
-      var draft = ReceiptParser.parse(
-        document: bundle.localDocument, mode: mode, sourceKind: bundle.sourceKind,
+      let draft = ReceiptParser.parse(
+        document: bundle.localDocument, mode: mode, sourceKind: sourceKind,
         contentHash: contentHash, assetName: assetName, assetKind: bundle.assetKind,
-        assetByteCount: assetBytes.count, keepAsset: model.keepReceiptOriginals, book: model.book,
-        zone: TimeZone.current.identifier,
+        assetByteCount: assetByteCount, keepAsset: keepAsset, book: model.book,
+        zone: existing?.zone ?? TimeZone.current.identifier,
         labelForConcept: { L("concept." + $0.key) })
-      draft.id = receiptID
-      return draft
+      return preserveIdentity(draft)
     }
 
     if localOnly {
@@ -71,16 +89,15 @@ private func preferredReceiptLanguage() -> String {
     if source != .apple {
       do {
         let api = try await Provider.api()
-        var draft = try await api.extractReceiptDraft(
-          pages: bundle.visionPages, mode: mode, sourceKind: bundle.sourceKind,
+        let draft = try await api.extractReceiptDraft(
+          pages: bundle.visionPages, mode: mode, sourceKind: sourceKind,
           contentHash: contentHash, assetName: assetName, assetKind: bundle.assetKind,
-          assetByteCount: assetBytes.count, keepAsset: model.keepReceiptOriginals,
-          book: model.book, zone: TimeZone.current.identifier,
+          assetByteCount: assetByteCount, keepAsset: keepAsset,
+          book: model.book, zone: existing?.zone ?? TimeZone.current.identifier,
           preferredLanguage: preferredReceiptLanguage(),
           conceptLabels: model.conceptLabels)
-        draft.id = receiptID
         try Task.checkCancellation()
-        return ReceiptParseOutcome(receipt: draft, notice: nil)
+        return ReceiptParseOutcome(receipt: preserveIdentity(draft), notice: nil)
       } catch is CancellationError {
         throw CancellationError()
       } catch {
@@ -93,12 +110,11 @@ private func preferredReceiptLanguage() -> String {
 
     // Apple on-device Foundation Model is text-only: feed local PDF/OCR text, images never leave device.
     do {
-      var draft = try await appleTextExtraction(
+      let draft = try await appleTextExtraction(
         bundle: bundle, mode: mode, receiptID: receiptID, assetName: assetName,
-        contentHash: contentHash, assetByteCount: assetBytes.count, keepAsset: model.keepReceiptOriginals,
-        book: model.book)
-      draft.id = receiptID
-      return ReceiptParseOutcome(receipt: draft, notice: nil)
+        contentHash: contentHash, assetByteCount: assetByteCount, keepAsset: keepAsset,
+        book: model.book, zone: existing?.zone ?? TimeZone.current.identifier)
+      return ReceiptParseOutcome(receipt: preserveIdentity(draft), notice: nil)
     } catch is CancellationError {
       throw CancellationError()
     } catch {
@@ -110,7 +126,7 @@ private func preferredReceiptLanguage() -> String {
 
   private static func appleTextExtraction(
     bundle: PreparedReceiptBundle, mode: ReceiptImportMode, receiptID: UUID, assetName: String,
-    contentHash: String, assetByteCount: Int, keepAsset: Bool, book: Book
+    contentHash: String, assetByteCount: Int, keepAsset: Bool, book: Book, zone: String
   ) async throws -> ReceiptRecord {
     guard ShoppingAssistant.available else { throw RemoteError.configuration }
 
@@ -144,7 +160,7 @@ private func preferredReceiptLanguage() -> String {
       localTextByPage: localByPage, mode: mode, sourceKind: bundle.sourceKind,
       contentHash: contentHash, assetName: assetName, assetKind: bundle.assetKind,
       assetByteCount: assetByteCount, keepAsset: keepAsset, book: book,
-      zone: TimeZone.current.identifier,
+      zone: zone,
       labelForConcept: { L("concept." + $0.key) })
     // Ensure lines with omitted page still map to allowed pages before commit; fallback if not.
     if draft.lines.contains(where: { !pageIndices.contains($0.page) }) { throw ListError.invalid }

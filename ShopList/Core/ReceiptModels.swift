@@ -39,6 +39,18 @@ enum ReceiptImportMode: String, Codable, Sendable {
   case current, history
 }
 
+struct ReceiptImportSelection: Equatable, Sendable {
+  var mode: ReceiptImportMode
+  var mergeImages: Bool
+
+  static func resolve(count: Int, requestedMode: ReceiptImportMode,
+    modeExplicitlyChosen: Bool, mergeImages: Bool) -> Self {
+    let batch = count > 1
+    let chosenMode = batch && !modeExplicitlyChosen && !mergeImages ? .history : requestedMode
+    return Self(mode: chosenMode, mergeImages: batch && mergeImages)
+  }
+}
+
 enum ReceiptSourceKind: String, Codable, Sendable {
   case pdf, scan, photo, image, text, manual
 }
@@ -107,6 +119,8 @@ struct ReceiptRecord: Codable, Identifiable, Equatable, Sendable {
   var keepAsset: Bool = true
   var rawText: String = ""
   var contentHash: String = ""
+  // Original input identity; optional so older saved snapshots continue to decode.
+  var sourceContentHash: String? = nil
   var semanticFingerprint: String = ""
   var purchaseID: UUID? = nil
   var lines: [ReceiptLine] = []
@@ -131,6 +145,7 @@ struct ReceiptRecord: Codable, Identifiable, Equatable, Sendable {
       && (assetName.isEmpty || assetKind == "pdf" || assetKind == "jpg")
       && (assetSHA256.isEmpty || assetSHA256.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil)
       && (contentHash.isEmpty || contentHash.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil)
+      && (sourceContentHash.map { $0.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil } ?? true)
       && (semanticFingerprint.isEmpty
         || semanticFingerprint.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil)
       && (purchasedAt.map { abs($0.timeIntervalSince1970) < 1e11 } ?? true)
@@ -228,12 +243,30 @@ enum ReceiptEngine {
     return body.sha256Hex
   }
 
+  // A fixed-width, ordered list of source digests makes regenerated PDFs independent of PDF metadata.
+  static func sourceHash(for inputs: [Data]) -> String {
+    guard !inputs.isEmpty else { return "" }
+    if inputs.count == 1 { return inputs[0].sha256Hex }
+    return ("ShopList.multipage.v1:" + inputs.map(\.sha256Hex).joined(separator: ":")).sha256Hex
+  }
+
+  static func exactImportMatch(contentHash: String, sourceHash: String?, in book: Book,
+    excluding id: UUID? = nil, confirmedOnly: Bool = false) -> ReceiptRecord? {
+    let hashes = Set([contentHash, sourceHash ?? ""].filter { !$0.isEmpty })
+    guard !hashes.isEmpty else { return nil }
+    let matches = book.receiptList.filter { record in
+      record.id != id && (!confirmedOnly || record.status == .confirmed)
+        && (!hashes.isDisjoint(with: [record.contentHash, record.sourceContentHash ?? ""]))
+    }
+    return matches.first(where: { $0.status == .confirmed }) ?? matches.first
+  }
+
   static func duplicates(of r: ReceiptRecord, in book: Book) -> DuplicateStatus {
     let confirmed = (book.receipts ?? []).filter {
       $0.status == .confirmed && $0.id != r.id
     }
-    if !r.contentHash.isEmpty,
-      let match = confirmed.first(where: { $0.contentHash == r.contentHash }) {
+    if let match = exactImportMatch(contentHash: r.contentHash, sourceHash: r.sourceContentHash,
+      in: book, excluding: r.id, confirmedOnly: true) {
       return DuplicateStatus(
         kind: .exact, receiptIDs: [match.id], purchaseIDs: match.purchaseID.map { [$0] } ?? [])
     }

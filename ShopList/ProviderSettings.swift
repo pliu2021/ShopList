@@ -132,6 +132,7 @@ struct ProviderSettings: View {
       }
       UserDefaults.standard.set(allowRead, forKey: "shareList." + choice.rawValue)
       UserDefaults.standard.set(choice.rawValue, forKey: "provider")
+      UserDefaults.standard.set(UserDefaults.standard.integer(forKey: "inventoryProviderRevision") + 1, forKey: "inventoryProviderRevision")
       dismiss()
     } catch { show(describe(error)) }
   }

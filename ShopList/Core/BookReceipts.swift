@@ -18,11 +18,12 @@ extension Book {
       throw ListError.corrupt
     }
     let historyIDs = Set(history.map(\.id))
+    let purchasesByID = Dictionary(history.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     for r in receiptList {
       guard r.validStructure else { throw ListError.corrupt }
       switch r.status {
       case .confirmed:
-        guard let pid = r.purchaseID, let p = history.first(where: { $0.id == pid }),
+        guard let pid = r.purchaseID, let p = purchasesByID[pid],
           r.confirmedAt != nil,
           p.receiptID == r.id || (p.evidenceIDs ?? []).contains(r.id)
         else { throw ListError.corrupt }

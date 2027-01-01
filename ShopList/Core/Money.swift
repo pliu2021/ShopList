@@ -144,18 +144,33 @@ enum UnitConvert {
         family: "mass",
         factor: Decimal(string: "0.001", locale: Locale(identifier: "en_US_POSIX"))!,
         canonical: "g")
-    case "个", "件", "只", "颗", "枚", "unit", "units", "piece", "pieces", "pc", "pcs", "x", "":
+    case "个", "件", "只", "颗", "枚", "unit", "units", "unité", "unités", "piece", "pieces", "pièce", "pièces", "pc", "pcs", "x", "":
       return UnitMeasure(family: "count:piece", factor: 1, canonical: "个")
-    case "瓶", "bottle", "bottles", "flacon":
+    case "瓶", "bottle", "bottles", "flacon", "bouteille", "bouteilles":
       return UnitMeasure(family: "count:bottle", factor: 1, canonical: "瓶")
-    case "盒", "box", "boxes":
+    case "盒", "box", "boxes", "boîte", "boîtes":
       return UnitMeasure(family: "count:box", factor: 1, canonical: "盒")
-    case "包", "pack", "packs", "组":
+    case "包", "pack", "packs", "组", "paquet", "paquets":
       return UnitMeasure(family: "count:pack", factor: 1, canonical: "包")
-    case "袋", "bag", "bags":
+    case "袋", "bag", "bags", "sachet", "sachets":
       return UnitMeasure(family: "count:bag", factor: 1, canonical: "袋")
-    case "卷", "roll", "rolls":
+    case "卷", "roll", "rolls", "rouleau", "rouleaux":
       return UnitMeasure(family: "count:roll", factor: 1, canonical: "卷")
+    default: return nil
+    }
+  }
+
+  static func comparableScale(_ quantity: Decimal, unit: String) -> (Decimal, String)? {
+    guard !unit.clean.isEmpty, let u = info(unit) else { return nil }
+    switch u.family {
+    case "volume": return (quantity * u.factor / 1000, "L")
+    case "mass": return (quantity * u.factor / 1000, "kg")
+    case "count:piece": return (quantity, "pc")
+    case "count:bottle": return (quantity, "bottle")
+    case "count:box": return (quantity, "box")
+    case "count:pack": return (quantity, "pack")
+    case "count:bag": return (quantity, "bag")
+    case "count:roll": return (quantity, "roll")
     default: return nil
     }
   }

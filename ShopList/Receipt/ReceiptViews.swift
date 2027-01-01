@@ -39,13 +39,18 @@ func moneyText(_ minor: Int64?, currency: String) -> String {
 
 struct ReceiptCenterView: View {
   @Bindable var model: Model
+  var cameraFirst = false
   @Environment(\.dismiss) private var dismiss
 
+  // The direct camera is the first rendered view on a home import. The
+  // receipt library stays available for the independent history entry point.
+  @State private var cameraVisible: Bool
+  @State private var showPhotos = false
   @State private var mode: ReceiptImportMode = .current
-  @State private var mergeImages = true
+  @State private var mergeImages = false
+  @State private var modeExplicitlyChosen = false
   @State private var photoItems: [PhotosPickerItem] = []
   @State private var showFiles = false
-  @State private var showScanner = false
   @State private var showPaste = false
   @State private var busy = false
   @State private var progressText = ""
@@ -60,6 +65,12 @@ struct ReceiptCenterView: View {
   @AppStorage("keepReceiptAssets") private var keepAssets = true
   @AppStorage("receiptAutoPost") private var autoPost = false
 
+  init(model: Model, cameraFirst: Bool = false) {
+    self.model = model
+    self.cameraFirst = cameraFirst
+    _cameraVisible = State(initialValue: cameraFirst)
+  }
+
   var drafts: [ReceiptRecord] {
     model.book.receiptList.filter { $0.status == .draft }.sorted { $0.createdAt > $1.createdAt }
   }
@@ -73,7 +84,7 @@ struct ReceiptCenterView: View {
     return L("receipt.sourceOnline") + " · " + L("source." + Provider.current.rawValue)
   }
 
-  var body: some View {
+  private var receiptList: some View {
     List {
       if let banner {
         Section {
@@ -89,26 +100,29 @@ struct ReceiptCenterView: View {
       }
 
       Section {
-        Picker(L("receipt.mode"), selection: $mode) {
+        Picker(L("receipt.mode"), selection: Binding(
+          get: { mode }, set: { mode = $0; modeExplicitlyChosen = true })) {
           Text(L("receipt.modeCurrent")).tag(ReceiptImportMode.current)
           Text(L("receipt.modeHistory")).tag(ReceiptImportMode.history)
         }
-        .onChange(of: mode) { _, new in mergeImages = new == .current }
         Toggle(L("receipt.mergeImages"), isOn: $mergeImages)
 
-        Button { openScanner() } label: {
+        Button {
+          banner = nil
+          cameraVisible = true
+        } label: {
           Label(L("receipt.scan"), systemImage: "doc.viewfinder").frame(minHeight: 44)
         }
         PhotosPicker(
-          selection: $photoItems, maxSelectionCount: 20, matching: .images
+          selection: $photoItems, maxSelectionCount: ReceiptLimits.maxImages, matching: .images
         ) {
           Label(L("receipt.importPhotos"), systemImage: "photo.on.rectangle")
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-        }
+        }.accessibilityIdentifier("receipt.photos")
         Button { showFiles = true } label: {
           Label(L("receipt.importFiles"), systemImage: "folder")
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-        }
+        }.accessibilityIdentifier("receipt.files")
         Button { showPaste = true } label: {
           Label(L("receipt.pasteText"), systemImage: "text.clipboard")
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -119,8 +133,10 @@ struct ReceiptCenterView: View {
         VStack(alignment: .leading, spacing: 4) {
           Text(sourceCaption).fontWeight(.medium)
           Text(L("receipt.autoImportFooter"))
+          Text(L("receipt.batchDefaultHistory"))
         }
       }
+      .disabled(busy)
 
       if busy {
         Section {
@@ -194,19 +210,41 @@ struct ReceiptCenterView: View {
         Text(L("receipt.keepFooter") + "\n" + L("receipt.autoPostFooter"))
       }
     }
-    .navigationTitle(L("receipts")).navigationBarTitleDisplayMode(.inline)
+  }
+
+  var body: some View {
+    Group {
+      if cameraVisible {
+        ReceiptDirectCameraView(
+          pickerPresented: showPhotos || showFiles, notice: banner,
+          onPhoto: importCameraPhoto,
+          onPhotos: { banner = nil; showPhotos = true },
+          onFiles: { banner = nil; showFiles = true },
+          onCancel: {
+            if cameraFirst { dismiss() }
+            else { cameraVisible = false }
+          })
+      } else {
+        receiptList
+      }
+    }
+    .navigationTitle(cameraVisible ? "" : L("receipts"))
+    .navigationBarTitleDisplayMode(.inline)
+    .toolbar(cameraVisible ? .hidden : .visible, for: .navigationBar)
     .onAppear {
-      ReceiptAssetStore.pruneOrphans(referenced: Set(model.book.receiptList.map(\.assetName)))
+      if !busy { ReceiptAssetStore.pruneOrphans(referenced: Set(model.book.receiptList.map(\.assetName))) }
     }
     .onChange(of: photoItems) { _, items in
       guard !items.isEmpty else { return }
       photoItems = []
-      let chosenMode = mode
-      let merge = mergeImages
+      cameraVisible = false
+      let selection = ReceiptImportSelection.resolve(count: items.count, requestedMode: mode,
+        modeExplicitlyChosen: modeExplicitlyChosen, mergeImages: mergeImages)
       runImport {
         var datas: [Data] = []
         var r = BatchReport()
         for item in items {
+          if Task.isCancelled { report = r; return }
           if let data = try? await item.loadTransferable(type: Data.self) {
             datas.append(data)
           } else {
@@ -214,50 +252,32 @@ struct ReceiptCenterView: View {
           }
         }
         if datas.isEmpty && r.failures.isEmpty { throw ReceiptInputError.emptyFile }
+        if selection.mergeImages && !r.failures.isEmpty { report = r; return }
         if !datas.isEmpty {
-          let bundles = try await ReceiptMedia.prepareImages(datas: datas, mergedPages: merge && datas.count > 1)
-          let notice = await processBundles(bundles, mode: chosenMode, into: &r)
+          let entries = datas.enumerated().map { (name: L("receipt.importPhotos") + " \($0.offset + 1)", data: $0.element) }
+          let notice = await processImageEntries(entries, selection: selection, into: &r)
           report = r
-          if datas.count == 1 { openResult(r, notice: notice) }
+          if datas.count == 1 || selection.mergeImages { openResult(r, notice: notice) }
         } else {
           report = r
         }
       }
     }
     .fileImporter(
-      isPresented: $showFiles, allowedContentTypes: [.pdf, .image], allowsMultipleSelection: true
+      isPresented: $showFiles, allowedContentTypes: cameraVisible ? [.pdf] : [.pdf, .image],
+      allowsMultipleSelection: true
     ) { result in
       switch result {
-      case .success(let urls): importFiles(urls)
-      case .failure: banner = L("receipt.error.format")
+      case .success(let urls):
+        guard !urls.isEmpty else { return }
+        cameraVisible = false
+        importFiles(urls)
+      case .failure:
+        banner = L("receipt.error.format")
       }
     }
-    .fullScreenCover(isPresented: $showScanner) {
-      NavigationStack {
-        DocumentScannerView(
-          onComplete: { images in
-            showScanner = false
-            let chosenMode = mode
-            runImport {
-              let bundle = try await ReceiptMedia.prepareScannedPages(images: images)
-              var r = BatchReport()
-              let notice = await processBundles([bundle], mode: chosenMode, into: &r)
-              report = r
-              openResult(r, notice: notice)
-            }
-          },
-          onCancel: { showScanner = false },
-          onError: { error in
-            showScanner = false
-            banner = describeReceiptError(error)
-          })
-          .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-              Button(L("cancel")) { showScanner = false }
-            }
-          }
-      }
-    }
+    .photosPicker(isPresented: $showPhotos, selection: $photoItems,
+      maxSelectionCount: ReceiptLimits.maxImages, matching: .images)
     .sheet(item: $reviewTarget) { target in
       ReceiptReviewView(model: model, receiptID: target.id, initialNotice: reviewNotice)
     }
@@ -293,19 +313,25 @@ struct ReceiptCenterView: View {
     }.frame(maxWidth: .infinity, alignment: .leading).frame(minHeight: 44)
   }
 
-  func openScanner() {
-    guard ReceiptCameraAccess.scannerSupported else {
-      banner = L("receipt.error.noCamera")
-      return
-    }
-    Task {
-      let allowed = await ReceiptCameraAccess.requestPermission()
-      if allowed { showScanner = true } else { banner = L("receipt.error.cameraDenied") }
+  private func importCameraPhoto(_ data: Data) {
+    guard !busy else { return }
+    cameraVisible = false
+    let chosenMode = mode
+    runImport {
+      let bundles = try await ReceiptMedia.prepareImages(datas: [data], mergedPages: true)
+      guard var bundle = bundles.first else { throw ReceiptInputError.emptyFile }
+      // Preserve source classification and the original validated import path.
+      // Raw photo data retains its orientation metadata for image downsampling.
+      bundle.sourceKind = .scan
+      var r = BatchReport()
+      let notice = await processBundles([bundle], mode: chosenMode, into: &r)
+      report = r
+      openResult(r, notice: notice)
     }
   }
 
   private func runImport(_ body: @escaping @MainActor () async throws -> Void) {
-    workingTask?.cancel()
+    guard !busy else { return }
     busy = true
     banner = nil
     workingTask = Task { @MainActor in
@@ -329,8 +355,9 @@ struct ReceiptCenterView: View {
   }
 
   func importFiles(_ urls: [URL]) {
-    let merge = mergeImages
-    let chosenMode = mode
+    let selection = ReceiptImportSelection.resolve(count: urls.count, requestedMode: mode,
+      modeExplicitlyChosen: modeExplicitlyChosen, mergeImages: mergeImages)
+    let chosenMode = selection.mode
     runImport {
       var r = BatchReport()
       var imageDatas: [(name: String, data: Data)] = []
@@ -361,20 +388,40 @@ struct ReceiptCenterView: View {
         }
       }
       if !imageDatas.isEmpty {
-        do {
-          let datas = imageDatas.map(\.data)
-          let bundles = try await ReceiptMedia.prepareImages(
-            datas: datas, mergedPages: merge && datas.count > 1)
-          let notice = await processBundles(bundles, mode: chosenMode, into: &r)
-          if imageDatas.count == 1 { openResult(r, notice: notice) }
-        } catch {
-          for entry in imageDatas {
-            r.failures.append(BatchFailure(name: entry.name, reason: describeReceiptError(error)))
-          }
+        if selection.mergeImages && !r.failures.isEmpty {
+          // A merged receipt must include every selected source; do not silently submit a partial one.
+          report = r
+          return
+        }
+        let notice = await processImageEntries(imageDatas, selection: selection, into: &r)
+        if urls.count == 1 || (selection.mergeImages && r.draftIDs.count <= 1) {
+          openResult(r, notice: notice)
         }
       }
       report = r
     }
+  }
+
+  private func processImageEntries(_ entries: [(name: String, data: Data)],
+    selection: ReceiptImportSelection, into r: inout BatchReport) async -> String? {
+    var firstNotice: String?
+    // Explicit merged scans are all-or-nothing. Independent imports are isolated so a corrupt image
+    // cannot wipe out otherwise usable historical receipts.
+    let groups = selection.mergeImages ? [entries] : entries.map { [$0] }
+    for group in groups {
+      if Task.isCancelled { break }
+      do {
+        let bundles = try await ReceiptMedia.prepareImages(datas: group.map(\.data),
+          mergedPages: selection.mergeImages)
+        let notice = await processBundles(bundles, mode: selection.mode, into: &r)
+        if firstNotice == nil { firstNotice = notice }
+      } catch is CancellationError { break } catch {
+        for entry in group {
+          r.failures.append(BatchFailure(name: entry.name, reason: describeReceiptError(error)))
+        }
+      }
+    }
+    return firstNotice
   }
 
   private func processBundles(
@@ -386,6 +433,17 @@ struct ReceiptCenterView: View {
       if Task.isCancelled { return firstNotice }
       progressText = L("receipt.processing") + " · \(i + 1)/\(bundles.count)"
       do {
+        // Check before creating an asset or sending any page to a model.
+        if let match = ReceiptEngine.exactImportMatch(contentHash: bundle.assetData.sha256Hex,
+          sourceHash: bundle.sourceContentHash, in: model.book) {
+          r.existing += 1
+          if match.status == .draft {
+            if !r.draftIDs.contains(match.id) { r.draftIDs.append(match.id) }
+          } else if !r.existingReceiptIDs.contains(match.id) {
+            r.existingReceiptIDs.append(match.id)
+          }
+          continue
+        }
         let outcome = try await ReceiptModelRunner.parse(
           bundle: bundle, mode: chosenMode, model: model)
         if let n = outcome.notice, firstNotice == nil { firstNotice = n }
@@ -397,7 +455,7 @@ struct ReceiptCenterView: View {
           }) {
           ReceiptAssetStore.delete(parsed.assetName)
           r.existing += 1
-          r.draftIDs.append(existingDraft.id)
+          if !r.draftIDs.contains(existingDraft.id) { r.draftIDs.append(existingDraft.id) }
           continue
         }
 
@@ -482,6 +540,8 @@ struct ReceiptReviewView: View {
   @State private var saveTask: Task<Void, Never>?
   @State private var reparseTask: Task<Void, Never>?
   @State private var isBusy = false
+  @State private var confirmReparse = false
+  @State private var reparseLocally = false
   @State private var didAutoPost = false
   @AppStorage("receiptAutoPost") private var autoPost = false
 
@@ -528,9 +588,14 @@ struct ReceiptReviewView: View {
       }
       .onChange(of: draft) { _, _ in scheduleSave() }
       .onDisappear {
+        reparseTask?.cancel()
         saveTask?.cancel()
         persistDraftNow()
       }
+      .alert(L("receipt.reparseConfirm"), isPresented: $confirmReparse) {
+        Button(L("cancel"), role: .cancel) {}
+        Button(L("receipt.reparseReplace"), role: .destructive) { runReparse(model: reparseLocally) }
+      } message: { Text(L("receipt.reparseReplaceMessage")) }
       .task {
         if autoPost, !didAutoPost, draft.mode == .current, review.autoPostEligible,
           review.duplicate.kind == .none {
@@ -745,12 +810,14 @@ struct ReceiptReviewView: View {
         Text(L("receipt.noOriginal")).font(.caption).foregroundStyle(.secondary)
       }
       Button {
-        runReparse(model: false)
+        reparseLocally = false
+        confirmReparse = true
       } label: {
         Label(L("receipt.reparseModel"), systemImage: "sparkles")
       }.disabled(isBusy || draft.assetName.isEmpty)
       Button {
-        runReparse(model: true)
+        reparseLocally = true
+        confirmReparse = true
       } label: {
         Label(L("receipt.reparseLocal"), systemImage: "text.viewfinder")
       }.disabled(isBusy || draft.assetName.isEmpty)
@@ -972,19 +1039,25 @@ struct ReceiptReviewView: View {
 
   func runReparse(model useLocal: Bool) {
     reparseTask?.cancel()
+    saveTask?.cancel()
+    syncAmountsFromInputs()
+    let original = draft
+    do { try model.saveReceiptDraft(original) } catch {
+      notice = describeReceiptError(error)
+      return
+    }
     isBusy = true
     reparseTask = Task { @MainActor in
       defer { isBusy = false }
       do {
-        let fresh = useLocal
-          ? try await model.reparseAssetLocally(receipt: draft)
-          : try await model.reparseAssetWithModel(receipt: draft)
+        let outcome = try await model.reparseAsset(receipt: original, localOnly: useLocal)
         guard !Task.isCancelled else { return }
-        var updated = fresh
-        updated.mode = draft.mode // keep user's chosen target mode
-        try model.saveReceiptDraft(updated)
+        syncAmountsFromInputs()
+        guard draft == original, model.book.receipt(receiptID) == original else { throw ListError.stale }
+        saveTask?.cancel()
+        try model.saveReceiptDraft(outcome.receipt)
         reloadFromBook()
-        notice = nil
+        notice = outcome.notice
       } catch is CancellationError {} catch {
         notice = describeReceiptError(error)
       }

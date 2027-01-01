@@ -1,0 +1,71 @@
+name: iOS Simulator Regression
+
+on:
+  push:
+    branches: [main, m3-finalize]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-simulator-regression-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulator:
+    name: Simulator smoke and XCUITest
+    runs-on: xcode-27
+    timeout-minutes: 75
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Show toolchain and simulator availability
+        run: |
+          xcodebuild -version
+          xcrun simctl list devices available
+      - name: Build, install, launch, and smoke-test synthetic app
+        id: smoke
+        timeout-minutes: 15
+        run: bash scripts/ci-simulator-smoke.sh
+      - name: Upload smoke evidence before UI test
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShopList-simulator-smoke
+          path: .build/ci/simulator-smoke/*
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Build isolated XCUITest runner
+        id: ui_build
+        if: steps.smoke.outcome == 'success'
+        timeout-minutes: 28
+        run: |
+          set -euo pipefail
+          test -n "$SHOPLIST_SIMULATOR_ID"
+          mkdir -p .build/ci/ui-evidence
+          xcodebuild -project ShopList.xcodeproj -scheme ShopListUITest \
+            -configuration Debug -destination "id=$SHOPLIST_SIMULATOR_ID" \
+            -parallel-testing-enabled NO -derivedDataPath "$PWD/.build/ci/ui-derived" \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=YES SWIFT_ACTIVE_COMPILATION_CONDITIONS=SHOPLIST_SIMULATOR_TESTS build-for-testing \
+            2>&1 | tee .build/ci/ui-evidence/ui-build.log
+      - name: Run existing offline preview/cancel/save/relaunch XCUITest
+        if: steps.ui_build.outcome == 'success'
+        timeout-minutes: 25
+        run: |
+          set -euo pipefail
+          mkdir -p .build/ci/ui-evidence
+          xcodebuild -project ShopList.xcodeproj -scheme ShopListUITest \
+            -configuration Debug -destination "id=$SHOPLIST_SIMULATOR_ID" \
+            -parallel-testing-enabled NO -derivedDataPath "$PWD/.build/ci/ui-derived" \
+            -resultBundlePath "$PWD/.build/ci/ui-evidence/ui-tests.xcresult" \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=YES SWIFT_ACTIVE_COMPILATION_CONDITIONS=SHOPLIST_SIMULATOR_TESTS test-without-building \
+            2>&1 | tee .build/ci/ui-evidence/ui-run.log
+      - name: Upload XCUITest evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShopList-simulator-ui
+          path: .build/ci/ui-evidence/*
+          if-no-files-found: warn
+          retention-days: 7

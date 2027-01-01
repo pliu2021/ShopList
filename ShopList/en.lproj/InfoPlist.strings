@@ -1,3 +1,5 @@
 "NSMicrophoneUsageDescription" = "Dictate shopping requests without storing audio.";
 "NSSpeechRecognitionUsageDescription" = "Transcribe shopping requests on this device.";
 "NSCameraUsageDescription" = "Used to scan paper shopping receipts for purchase import.";
+
+"NSLocationWhenInUseUsageDescription" = "Save your chosen shopping location for optional arrival reminders.";

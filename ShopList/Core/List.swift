@@ -26,13 +26,8 @@ struct Item: Codable, Identifiable, Equatable {
       } && (quantity.isEmpty || quantity.amount != nil)
   }
   private var scale: (String, Decimal) {
-    switch unit.key {
-    case "l", "升", "litre", "liter": ("volume", 1000)
-    case "ml", "毫升": ("volume", 1)
-    case "kg", "公斤", "千克": ("mass", 1000)
-    case "g", "克": ("mass", 1)
-    default: ("unit-" + unit.key, 1)
-    }
+    if !unit.clean.isEmpty, let info = UnitConvert.info(unit) { return (info.family, info.factor) }
+    return ("unit-" + unit.key, 1)
   }
   func merged(with other: Item) -> Item? {
     guard check == nil,
@@ -86,6 +81,11 @@ struct Book: Codable, Equatable {
   var receipts: [ReceiptRecord]?
   var aliases: [ProductAlias]?
   var orders: [OnlineOrder]?
+  var preferences: [ProductPreference]?
+  var shoppingPauses: [ShoppingPause]?
+  var basketQuotes: [BasketQuote]?
+  var shoppingPlaces: [ShoppingPlace]?
+  var shoppingPlans: [ShoppingPlan]?
   // Group by demand revision so corrections cannot consume a later manual edit.
   var visible: [Item] {
     var received: [UUID: Decimal] = [:]
@@ -156,7 +156,7 @@ struct Book: Codable, Equatable {
   func validate() throws {
     guard
       (inventory ?? []).allSatisfy({
-        !$0.name.clean.isEmpty && $0.name.count <= 256 && abs($0.date.timeIntervalSince1970) < 1e11
+        !$0.name.clean.isEmpty && $0.name.count <= 256 && abs($0.date.timeIntervalSince1970) < 1e11 && ($0.productKey?.count ?? 0) <= 264 && $0.validQuantityObservation
       }), version == 1, items.count <= 50000, history.count <= 50000,
       Set(items.map(\.id)).count == items.count, Set(history.map(\.id)).count == history.count,
       Set(categories).count == categories.count,
@@ -188,6 +188,14 @@ struct Book: Codable, Equatable {
       if let check = item.check, !checks.insert(check).inserted { throw ListError.corrupt }
     }
     for p in history { guard p.validFinancials else { throw ListError.corrupt } }
+    guard preferenceList.count <= 50_000, Set(preferenceList.map(\.key)).count == preferenceList.count,
+      preferenceList.allSatisfy(\.valid), pauseList.count <= 1_000,
+      Set(pauseList.map(\.id)).count == pauseList.count, pauseList.allSatisfy(\.valid),
+      quoteList.count <= 500, Set(quoteList.map(\.id)).count == quoteList.count, quoteList.allSatisfy(\.valid),
+      placeList.count <= 50, Set(placeList.map(\.id)).count == placeList.count, placeList.allSatisfy(\.valid),
+      planList.count <= 200, Set(planList.map(\.id)).count == planList.count, planList.allSatisfy(\.valid),
+      planList.allSatisfy({ plan in plan.placeID.map { id in placeList.contains { $0.id == id } } ?? true })
+    else { throw ListError.corrupt }
     try validateExtensions()
   }
   static let limit = 32 * 1024 * 1024

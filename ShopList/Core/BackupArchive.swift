@@ -4,6 +4,66 @@ import Foundation
 struct ArchiveContents: Equatable, Sendable {
   var book: Book
   var assets: [String: Data]
+
+  // Stage all incoming files under fresh names before committing the replacement Book.
+  // Old Book files can never be overwritten, and legacy metadata-only backups cannot leave broken references.
+  func preparedForRestore(makeName: (String) -> String) throws -> ArchiveContents {
+    try book.validate()
+    var result = book
+    var staged: [String: Data] = [:]
+    let references = Set(book.receiptList.map(\.assetName).filter { !$0.isEmpty })
+    guard Set(assets.keys).isSubset(of: references) else { throw ListError.corrupt }
+    let names = references.sorted()
+    guard assets.count <= BackupArchive.maxAssets else { throw ListError.corrupt }
+    for old in names {
+      let matching = result.receiptList.indices.filter { result.receiptList[$0].assetName == old }
+      if let data = assets[old] {
+        guard !data.isEmpty, data.count <= BackupArchive.perAssetLimit,
+          matching.allSatisfy({ index in
+            let receipt = result.receiptList[index]
+            return (receipt.assetByteCount == 0 || receipt.assetByteCount == data.count)
+              && (receipt.assetSHA256.isEmpty || receipt.assetSHA256 == data.sha256Hex)
+          }) else { throw ListError.corrupt }
+        let ext = old.hasSuffix(".pdf") ? "pdf" : "jpg"
+        let fresh = makeName(ext)
+        guard SafeAssetName.valid(fresh), fresh.hasSuffix("." + ext),
+          !references.contains(fresh), staged[fresh] == nil else { throw ListError.invalid }
+        staged[fresh] = data
+        for index in matching {
+          result.receipts?[index].assetName = fresh
+          result.receipts?[index].assetKind = ext
+          result.receipts?[index].assetSHA256 = data.sha256Hex
+          result.receipts?[index].assetByteCount = data.count
+        }
+      } else {
+        for index in matching {
+          result.receipts?[index].assetName = ""
+          result.receipts?[index].assetKind = ""
+          result.receipts?[index].assetByteCount = 0
+        }
+      }
+    }
+    try result.validate()
+    return ArchiveContents(book: result, assets: staged)
+  }
+
+  // Caller must supply fresh names from preparedForRestore. Stage callbacks must be atomic.
+  // Roll back only staged new files if a file write or the database replacement fails.
+  func installSafely(stage: (String, Data) throws -> Void, commit: (Book) throws -> Void,
+    discard: (String) -> Void) throws {
+    var stagedNames: [String] = []
+    do {
+      for name in assets.keys.sorted() {
+        guard let data = assets[name] else { throw ListError.corrupt }
+        try stage(name, data)
+        stagedNames.append(name)
+      }
+      try commit(book)
+    } catch {
+      for name in stagedNames { discard(name) }
+      throw error
+    }
+  }
 }
 
 enum BackupArchive {
@@ -26,7 +86,7 @@ enum BackupArchive {
 
   // Returns the encoded archive plus the asset names intentionally omitted (missing locally,
   // disabled by policy, or failing integrity checks). References are stripped on archived copies.
-  static func encode(book: Book, loadAsset: (String) -> Data?) throws
+  static func encode(book: Book, includeAssets: Bool = true, loadAsset: (String) -> Data?) throws
     -> (data: Data, omitted: [String])
   {
     try book.validate()
@@ -38,17 +98,18 @@ enum BackupArchive {
 
     let referencedNames = Array(Set(book.receiptList.map(\.assetName).filter { !$0.isEmpty })).sorted()
     for name in referencedNames {
-      guard SafeAssetName.valid(name) else { continue }
-      let receipt = book.receiptList.first { $0.assetName == name }!
-      let data = receipt.keepAsset ? loadAsset(name) : nil
+      guard SafeAssetName.valid(name) else { throw ListError.corrupt }
+      let matching = book.receiptList.filter { $0.assetName == name }
+      let data = includeAssets && matching.contains(where: \.keepAsset) ? loadAsset(name) : nil
       if let data, !data.isEmpty, data.count <= perAssetLimit {
         let digest = data.sha256Hex
-        let sizeOK = receipt.assetByteCount == 0 || receipt.assetByteCount == data.count
-        let hashOK = receipt.assetSHA256.isEmpty || receipt.assetSHA256 == digest
+        let sizeOK = matching.allSatisfy { $0.assetByteCount == 0 || $0.assetByteCount == data.count }
+        let hashOK = matching.allSatisfy { $0.assetSHA256.isEmpty || $0.assetSHA256 == digest }
         if sizeOK && hashOK {
           totalAssetBytes += data.count
           guard totalAssetBytes <= maxBytes else { throw ListError.invalid }
           blobs[name] = data
+          guard entries.count < maxAssets else { throw ListError.invalid }
           entries.append(Entry(name: name, size: data.count, sha256: digest))
           continue
         }

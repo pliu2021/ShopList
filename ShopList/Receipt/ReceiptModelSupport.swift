@@ -85,40 +85,32 @@ import Foundation
     try transact(remember: false) { try $0.attachReceiptToOrder(receiptID: receiptID, orderID: orderID) }
   }
 
-  // Restores verified archive contents: attachments first (atomic, hash-verified), DB second,
-  // and never deletes existing referenced files on failure.
+  // Stage incoming files with fresh IDs, commit the Book, then prune the old attachments.
+  // A failed commit leaves the old Book and every old attachment intact.
   func restoreArchive(_ contents: ArchiveContents) throws {
-    for (name, data) in contents.assets {
+    let prepared = try contents.preparedForRestore { ext in "\(UUID().uuidString).\(ext)" }
+    try prepared.installSafely(stage: { name, data in
+      guard let url = ReceiptAssetStore.url(for: name),
+        !FileManager.default.fileExists(atPath: url.path) else { throw ListError.invalid }
       _ = try ReceiptAssetStore.save(data, name: name)
-    }
-    try transact(remember: false) { book in
-      book = contents.book
-    }
+    }, commit: { replacement in
+      try transact(remember: false) { book in book = replacement }
+    }, discard: { name in ReceiptAssetStore.delete(name) })
+    undo = nil
     UserDefaults.standard.removeObject(forKey: "filter")
+    if !ReceiptAssetStore.pruneOrphans(referenced: Set(book.receiptList.map(\.assetName))) {
+      failed = true
+    }
   }
 
-  func reparseAssetWithModel(receipt: ReceiptRecord) async throws -> ReceiptRecord {
-    guard !receipt.assetName.isEmpty, let data = ReceiptAssetStore.load(receipt.assetName) else {
-      throw ReceiptInputError.assetMissing
-    }
-    let kind = receipt.assetKind == "pdf" ? "pdf" : "jpg"
-    let bundle: PreparedReceiptBundle
-    if kind == "pdf" {
-      bundle = try await ReceiptMedia.preparePDF(data: data)
-    } else {
-      bundle = try await ReceiptMedia.prepareImages(datas: [data], mergedPages: false)[0]
-    }
-    let api = try await Provider.api()
-    var fresh = try await api.extractReceiptDraft(
-      pages: bundle.visionPages, mode: receipt.mode, sourceKind: receipt.sourceKind,
-      contentHash: receipt.contentHash, assetName: receipt.assetName, assetKind: kind,
-      assetByteCount: data.count, keepAsset: receipt.keepAsset, book: book,
-      conceptLabels: conceptLabels)
-    fresh.id = receipt.id
-    return fresh
+  func clearShoppingData() throws {
+    try transact(remember: false) { $0 = Book() }
+    undo = nil
+    UserDefaults.standard.removeObject(forKey: "filter")
+    if !ReceiptAssetStore.pruneOrphans(referenced: []) { failed = true }
   }
 
-  func reparseAssetLocally(receipt: ReceiptRecord) async throws -> ReceiptRecord {
+  func reparseAsset(receipt: ReceiptRecord, localOnly: Bool) async throws -> ReceiptParseOutcome {
     guard !receipt.assetName.isEmpty, let data = ReceiptAssetStore.load(receipt.assetName) else {
       throw ReceiptInputError.assetMissing
     }
@@ -128,12 +120,8 @@ import Foundation
     } else {
       bundle = try await ReceiptMedia.prepareImages(datas: [data], mergedPages: false)[0]
     }
-    var fresh = ReceiptParser.parse(
-      document: bundle.localDocument, mode: receipt.mode, sourceKind: receipt.sourceKind,
-      contentHash: receipt.contentHash, assetName: receipt.assetName, assetKind: receipt.assetKind,
-      assetByteCount: data.count, keepAsset: receipt.keepAsset, book: book,
-      labelForConcept: { L("concept." + $0.key) })
-    fresh.id = receipt.id
-    return fresh
+    return try await ReceiptModelRunner.parse(bundle: bundle, mode: receipt.mode, model: self,
+      localOnly: localOnly, existing: receipt)
   }
+
 }
